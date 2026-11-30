@@ -58,6 +58,7 @@ import {
   precosDesatualizados,
   formatarCnpj,
   formatCusto,
+  formatMedida,
   formatQtd,
   lerNumero,
   linhasDaPlanilha,
@@ -135,6 +136,9 @@ function EstoquePage() {
       lote: p.ultimoLote ?? "",
       minimo: p.estoqueMinimo === null ? "" : String(p.estoqueMinimo),
       observacao: p.observacao ?? "",
+      largura: p.largura === null ? "" : String(p.largura),
+      comprimento: p.comprimento === null ? "" : String(p.comprimento),
+      caracteristica: p.caracteristica ?? "",
     }));
     baixarArquivo(`estoque-${localToday()}.csv`, toCsv(linhas, [...COLUNAS_PLANILHA_ESTOQUE]));
   }
@@ -280,7 +284,7 @@ function ListaProdutos({
   const [setor, setSetor] = useState("");
   const [aberto, setAberto] = useState<string | null>(null);
   const vis = useMemo(() => filtrarProdutos(produtos, busca, setor), [produtos, busca, setor]);
-  const colunas = verCusto ? 6 : 5;
+  const colunas = verCusto ? 8 : 7;
 
   if (produtos.length === 0) {
     return (
@@ -325,6 +329,8 @@ function ListaProdutos({
           <thead className="bg-muted/60 text-xs text-muted-foreground">
             <tr>
               <Th>Produto</Th>
+              <Th>Medida (L x C)</Th>
+              <Th>Característica</Th>
               <Th>Código</Th>
               <Th right>Quantidade</Th>
               {verCusto && <Th right>Custo</Th>}
@@ -351,12 +357,23 @@ function ListaProdutos({
                         ) : (
                           <ChevronRight className="size-4 shrink-0" />
                         )}
-                        {p.nome}
-                        {!p.ativo && (
-                          <span className="text-xs text-muted-foreground">(inativo)</span>
-                        )}
+                        <span>
+                          {p.nome}
+                          {!p.ativo && (
+                            <span className="ml-2 text-xs text-muted-foreground">(inativo)</span>
+                          )}
+                          {p.largura !== null && (
+                            <span className="block text-xs font-normal text-muted-foreground tabular-nums">
+                              {formatQtd(p.largura)}
+                            </span>
+                          )}
+                        </span>
                       </span>
                     </td>
+                    <td className="p-3 whitespace-nowrap tabular-nums">
+                      {formatMedida(p.largura, p.comprimento) ?? "—"}
+                    </td>
+                    <td className="p-3">{p.caracteristica ?? "—"}</td>
                     <td className="p-3 tabular-nums whitespace-nowrap">{p.codigo}</td>
                     <td className="p-3 text-right whitespace-nowrap tabular-nums">
                       <QuantidadeBadge produto={p} />
@@ -797,6 +814,9 @@ function ProdutoDialog({
     observacao: produto?.observacao ?? "",
     ativo: produto?.ativo ?? true,
     preco: produto?.precoReferencia == null ? "" : formatQtd(produto.precoReferencia),
+    largura: produto?.largura == null ? "" : formatQtd(produto.largura),
+    comprimento: produto?.comprimento == null ? "" : formatQtd(produto.comprimento),
+    caracteristica: produto?.caracteristica ?? "",
   });
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState(false);
@@ -816,6 +836,9 @@ function ProdutoDialog({
           observacao: f.observacao,
           ativo: f.ativo,
           ...(verCusto && { precoReferencia: lerNumero(f.preco) }),
+          largura: lerNumero(f.largura),
+          comprimento: lerNumero(f.comprimento),
+          caracteristica: f.caracteristica,
         }),
       produto ? "Produto salvo" : "Produto cadastrado",
     );
@@ -867,6 +890,32 @@ function ProdutoDialog({
               value={f.nome}
               placeholder="Ex.: Cola instantânea"
               onChange={(e) => set({ nome: e.target.value })}
+            />
+          </Campo>
+          <Campo id="pr-larg" label="Largura (m, opcional)">
+            <Input
+              id="pr-larg"
+              inputMode="decimal"
+              placeholder="Ex.: 1,06"
+              value={f.largura}
+              onChange={(e) => set({ largura: e.target.value })}
+            />
+          </Campo>
+          <Campo id="pr-comp" label="Comprimento / medida (m, opcional)">
+            <Input
+              id="pr-comp"
+              inputMode="decimal"
+              placeholder="Ex.: 65 (rolo de lona)"
+              value={f.comprimento}
+              onChange={(e) => set({ comprimento: e.target.value })}
+            />
+          </Campo>
+          <Campo id="pr-carac" label="Característica (opcional)" className="sm:col-span-2">
+            <Input
+              id="pr-carac"
+              placeholder="Ex.: 1000x1000, brilho, 3 mm"
+              value={f.caracteristica}
+              onChange={(e) => set({ caracteristica: e.target.value })}
             />
           </Campo>
           <Campo id="pr-min" label="Estoque mínimo (opcional)">
@@ -1230,6 +1279,9 @@ function ImportarDialog({ onClose }: { onClose: () => void }) {
             lote: "",
             minimo: "5",
             observacao: "",
+            largura: "",
+            comprimento: "",
+            caracteristica: "",
           },
         ],
         [...COLUNAS_PLANILHA_ESTOQUE],
@@ -1243,8 +1295,9 @@ function ImportarDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>Importar planilha do estoque</DialogTitle>
           <DialogDescription>
             CSV com as colunas {COLUNAS_PLANILHA_ESTOQUE.join(", ")}. O produto é achado pelo código
-            ou pelo nome; sem par, é criado no setor informado (01 a 10 ou o nome). A quantidade
-            entra como Entrada — importar a mesma planilha duas vezes soma de novo.
+            ou pelo nome (e pela largura, comprimento e característica, se vierem); sem par, é
+            criado no setor informado (01 a 10 ou o nome). A quantidade entra como Entrada —
+            importar a mesma planilha duas vezes soma de novo.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

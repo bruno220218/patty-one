@@ -6,6 +6,7 @@ import {
   canVerCustoEstoque,
   formatValorAlteracao,
   filtrarProdutos,
+  formatMedida,
   lerNumero,
   linhasDaPlanilha,
   linhasListaCompras,
@@ -81,6 +82,9 @@ describe("planilha do estoque", () => {
         lote: "",
         minimo: "",
         observacao: "",
+        largura: "",
+        comprimento: "",
+        caracteristica: "",
       },
     ]);
   });
@@ -170,5 +174,34 @@ describe("alterações e preço desatualizado (0053)", () => {
     expect(variacaoPreco("40", "50")).toBe(25);
     expect(variacaoPreco(null, "50")).toBeNull();
     expect(variacaoPreco("0", "50")).toBeNull();
+  });
+});
+
+describe("medidas e característica (0054)", () => {
+  it("mostra largura x comprimento em metros", () => {
+    expect(formatMedida(1.06, 65)).toBe("1,06 x 65 m");
+    expect(formatMedida(1.06, null)).toBe("1,06 m");
+    expect(formatMedida(null, 50)).toBe("50 m");
+    expect(formatMedida(null, null)).toBeNull();
+  });
+  it("a busca acha pela característica e pela medida", () => {
+    const p = {
+      nome: "Lona",
+      codigo: "01.0001",
+      setorNome: "Impressão",
+      fornecedor: null,
+      largura: 1.06,
+      comprimento: 65,
+      caracteristica: "1000x1000",
+    };
+    expect(filtrarProdutos([p], "1000x1000", "")).toHaveLength(1);
+    expect(filtrarProdutos([p], "1,06", "")).toHaveLength(1);
+    expect(filtrarProdutos([p], "1,27", "")).toHaveLength(0);
+  });
+  it("a planilha lê largura, comprimento e característica", () => {
+    const [l] = linhasDaPlanilha([
+      { Produto: "Lona", Largura: "1,06", Metragem: "65", Característica: "1000x1000" },
+    ]);
+    expect([l?.largura, l?.comprimento, l?.caracteristica]).toEqual(["1.06", "65", "1000x1000"]);
   });
 });

@@ -85,15 +85,43 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 /** Search by name, code, sector or supplier, ignoring accents and case. */
 export function filtrarProdutos<
-  T extends { nome: string; codigo: string; setorNome: string; fornecedor: string | null },
+  T extends {
+    nome: string;
+    codigo: string;
+    setorNome: string;
+    fornecedor: string | null;
+    largura?: number | null;
+    comprimento?: number | null;
+    caracteristica?: string | null;
+  },
 >(produtos: T[], busca: string, setor: string): T[] {
   const termo = semAcento(busca);
   return produtos.filter(
     (p) =>
       (!setor || p.codigo.startsWith(`${setor}.`)) &&
       (!termo ||
-        semAcento(`${p.nome} ${p.codigo} ${p.setorNome} ${p.fornecedor ?? ""}`).includes(termo)),
+        semAcento(
+          [
+            p.nome,
+            p.codigo,
+            p.setorNome,
+            p.fornecedor ?? "",
+            p.caracteristica ?? "",
+            formatMedida(p.largura ?? null, p.comprimento ?? null) ?? "",
+          ].join(" "),
+        ).includes(termo)),
   );
+}
+
+/**
+ * Size of the material in meters (0054): "1,06 x 65 m", only width "1,06 m", only length "65 m";
+ * null when neither is filled.
+ */
+export function formatMedida(largura: number | null, comprimento: number | null): string | null {
+  if (largura === null && comprimento === null) return null;
+  if (largura !== null && comprimento !== null)
+    return `${formatQtd(largura)} x ${formatQtd(comprimento)} m`;
+  return `${formatQtd((largura ?? comprimento)!)} m`;
 }
 
 // ---------- Spreadsheet (import and export use the same columns) ----------
@@ -108,6 +136,9 @@ export const COLUNAS_PLANILHA_ESTOQUE = [
   "lote",
   "minimo",
   "observacao",
+  "largura",
+  "comprimento",
+  "caracteristica",
 ] as const;
 
 export interface LinhaPlanilhaEstoque {
@@ -121,6 +152,9 @@ export interface LinhaPlanilhaEstoque {
   lote: string;
   minimo: string;
   observacao: string;
+  largura: string;
+  comprimento: string;
+  caracteristica: string;
 }
 
 /** Accepted header spellings (accents/case ignored) for each column. */
@@ -135,6 +169,9 @@ const APELIDOS: Record<keyof LinhaPlanilhaEstoque, string[]> = {
   lote: ["lote"],
   minimo: ["minimo", "estoque minimo"],
   observacao: ["observacao", "obs", "observacoes"],
+  largura: ["largura", "larg"],
+  comprimento: ["comprimento", "comp", "metragem"],
+  caracteristica: ["caracteristica", "caracteristicas", "especificacao"],
 };
 
 /**
@@ -170,6 +207,9 @@ export function linhasDaPlanilha(rows: Record<string, string>[]): LinhaPlanilhaE
         lote: get("lote"),
         minimo: num(get("minimo")),
         observacao: get("observacao"),
+        largura: num(get("largura")),
+        comprimento: num(get("comprimento")),
+        caracteristica: get("caracteristica"),
       };
     })
     .filter((l) => l.produto !== "");
@@ -231,6 +271,9 @@ export const CAMPOS_ALTERACAO = {
   ativo: "Situação",
   preco_referencia: "Preço de referência",
   valor_pago: "Valor pago",
+  largura: "Largura (m)",
+  comprimento: "Comprimento (m)",
+  caracteristica: "Característica",
 } as const;
 export type CampoAlteracao = keyof typeof CAMPOS_ALTERACAO;
 
@@ -240,7 +283,7 @@ export const campoDePreco = (campo: CampoAlteracao) =>
 /** A logged value as shown on screen: prices in R$, quantities without trailing zeros, "—" empty. */
 export function formatValorAlteracao(campo: CampoAlteracao, valor: string | null): string {
   if (valor === null || valor === "") return "—";
-  if (campoDePreco(campo) || campo === "estoque_minimo") {
+  if (campoDePreco(campo) || ["estoque_minimo", "largura", "comprimento"].includes(campo)) {
     const n = Number(valor);
     if (Number.isFinite(n)) return campoDePreco(campo) ? formatCusto(n) : formatQtd(n);
   }

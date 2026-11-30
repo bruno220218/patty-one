@@ -39,6 +39,10 @@ export interface ProdutoEstoque {
   custoOrigem: "entrada" | "referencia" | null;
   /** Last price update: Entrada with a value or the reference price (0053; null = never). */
   precoAtualizadoEm: string | null;
+  /** Width and length in meters and a free characteristic (0054; null when empty). */
+  largura: number | null;
+  comprimento: number | null;
+  caracteristica: string | null;
 }
 
 /** One logged change of a product (view estoque.v_alteracoes, 0053). Price rows only for cost viewers. */
@@ -91,6 +95,9 @@ export interface ProdutoInput {
   ativo: boolean;
   /** Omit to keep it; null clears it. */
   precoReferencia?: number | null;
+  largura: number | null;
+  comprimento: number | null;
+  caracteristica: string;
 }
 
 export interface MovimentoInput {
@@ -165,7 +172,8 @@ function erro(error: { message: string; code?: string }): Error {
     return new Error(
       "O estoque ainda não está ligado: rode a migration 0046 e exponha o schema “estoque” no Supabase.",
     );
-  if (error.code === "23505") return new Error("Já existe um produto com esse nome.");
+  if (error.code === "23505")
+    return new Error("Já existe um produto com esse nome, essa medida e essa característica.");
   return new Error(error.message || "Algo deu errado. Tente novamente.");
 }
 
@@ -195,6 +203,9 @@ interface ProdutoRow {
   preco_referencia_data?: string | null;
   custo_origem?: string | null;
   preco_atualizado_em?: string | null;
+  largura?: N;
+  comprimento?: N;
+  caracteristica?: string | null;
 }
 interface MovimentoRow {
   id: string;
@@ -248,6 +259,9 @@ const produtoDaLinha = (r: ProdutoRow): ProdutoEstoque => ({
         r.custo === null
         ? null
         : ([r.preco_referencia_data, r.ultima_entrada].filter(Boolean).sort().at(-1) ?? null),
+  largura: num(r.largura),
+  comprimento: num(r.comprimento),
+  caracteristica: r.caracteristica ?? null,
 });
 
 const movimentoDaLinha = (r: MovimentoRow): MovimentoEstoque => ({
@@ -513,6 +527,9 @@ export const estoqueRepository = {
         observacao: p.observacao,
         ativo: p.ativo,
         ...(p.precoReferencia !== undefined && { preco_referencia: p.precoReferencia }),
+        largura: p.largura,
+        comprimento: p.comprimento,
+        caracteristica: p.caracteristica,
       },
     });
     if (error) throw erro(error);

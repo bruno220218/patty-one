@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { filtrarProdutos, formatQtd, type ProdutoEstoque } from "@/lib/data";
+import { filtrarProdutos, formatMedida, formatQtd, type ProdutoEstoque } from "@/lib/data";
+
+/** "1,06 x 65 m · 1000x1000" (0054): tells apart products with the same name. */
+const detalhe = (p: ProdutoEstoque) =>
+  [formatMedida(p.largura, p.comprimento), p.caracteristica].filter(Boolean).join(" · ");
 
 /** Picks a stock product by name or code (local search over the loaded list). */
 export function ProdutoPicker({
@@ -32,6 +36,7 @@ export function ProdutoPicker({
         <span className="min-w-0">
           <span className="text-muted-foreground tabular-nums">{produto.codigo}</span>{" "}
           {produto.nome}
+          {detalhe(produto) && <span className="text-muted-foreground"> · {detalhe(produto)}</span>}
           {mostrarSaldo && (
             <span className="text-muted-foreground">
               {" "}
@@ -66,6 +71,7 @@ export function ProdutoPicker({
             onClick={() => onChange(p.id)}
           >
             <span className="text-muted-foreground tabular-nums">{p.codigo}</span> {p.nome}
+            {detalhe(p) && <span className="text-muted-foreground"> · {detalhe(p)}</span>}
           </button>
         ))}
         {opcoes.length === 0 && (
