@@ -218,3 +218,71 @@ export function linhasListaCompras(previsao: ItemPrevisao[], comMinimo: boolean)
       reservado: String(p.reservado),
     }));
 }
+
+// ---------- Registro de alterações e preço desatualizado (0053) ----------
+export const CAMPOS_ALTERACAO = {
+  criado: "Produto criado",
+  excluido: "Produto excluído",
+  nome: "Nome",
+  unidade: "Unidade",
+  estoque_minimo: "Estoque mínimo",
+  fornecedor: "Fornecedor",
+  observacao: "Observação",
+  ativo: "Situação",
+  preco_referencia: "Preço de referência",
+  valor_pago: "Valor pago",
+} as const;
+export type CampoAlteracao = keyof typeof CAMPOS_ALTERACAO;
+
+export const campoDePreco = (campo: CampoAlteracao) =>
+  campo === "preco_referencia" || campo === "valor_pago";
+
+/** A logged value as shown on screen: prices in R$, quantities without trailing zeros, "—" empty. */
+export function formatValorAlteracao(campo: CampoAlteracao, valor: string | null): string {
+  if (valor === null || valor === "") return "—";
+  if (campoDePreco(campo) || campo === "estoque_minimo") {
+    const n = Number(valor);
+    if (Number.isFinite(n)) return campoDePreco(campo) ? formatCusto(n) : formatQtd(n);
+  }
+  return valor;
+}
+
+/** Price change in percent (null when either side is missing or the old price is zero). */
+export function variacaoPreco(anterior: string | null, novo: string | null): number | null {
+  const a = anterior === null ? NaN : Number(anterior);
+  const b = novo === null ? NaN : Number(novo);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0) return null;
+  return ((b - a) / a) * 100;
+}
+
+/** "YYYY-MM-DD" one calendar month before `hoje` (31/03 → 28 or 29/02). */
+export function umMesAntes(hoje: string): string {
+  const [y = 0, m = 1, d = 1] = hoje.split("-").map(Number);
+  const ano = m === 1 ? y - 1 : y;
+  const mes = m === 1 ? 12 : m - 1;
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return `${ano}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+
+/**
+ * Active products whose price was last updated more than one month ago (oldest first), and the
+ * ones that never had a price. "Updated" = last Entrada with a value or the reference price.
+ */
+export function precosDesatualizados<
+  T extends { ativo: boolean; precoAtualizadoEm: string | null; codigo: string },
+>(produtos: T[], hoje: string): { vencidos: T[]; semPreco: T[] } {
+  const limite = umMesAntes(hoje);
+  const ativos = produtos.filter((p) => p.ativo);
+  return {
+    vencidos: ativos
+      .filter((p) => p.precoAtualizadoEm !== null && p.precoAtualizadoEm < limite)
+      .sort(
+        (a, b) =>
+          (a.precoAtualizadoEm ?? "").localeCompare(b.precoAtualizadoEm ?? "") ||
+          a.codigo.localeCompare(b.codigo),
+      ),
+    semPreco: ativos
+      .filter((p) => p.precoAtualizadoEm === null)
+      .sort((a, b) => a.codigo.localeCompare(b.codigo)),
+  };
+}

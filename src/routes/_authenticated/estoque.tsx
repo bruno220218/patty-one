@@ -40,6 +40,7 @@ import { ClientePicker, TOM, selectClass } from "@/components/app/operacao-ui";
 import { ProdutoPicker } from "@/components/app/estoque-produto-picker";
 import { NotaXmlDialog } from "@/components/app/estoque-nota-xml";
 import { PrevisaoEstoqueTab } from "@/components/app/estoque-previsao";
+import { AlteracoesEstoque, AvisoPrecosDesatualizados } from "@/components/app/estoque-alteracoes";
 import {
   useCurrentUser,
   useDataAction,
@@ -54,6 +55,7 @@ import {
   COLUNAS_PLANILHA_ESTOQUE,
   estoqueRepository,
   filtrarProdutos,
+  precosDesatualizados,
   formatarCnpj,
   formatCusto,
   formatQtd,
@@ -111,8 +113,15 @@ function EstoquePage() {
   const podeMovimentar = canMovimentarEstoque(user);
   const verCusto = canVerCustoEstoque(user);
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [avisoFechado, setAvisoFechado] = useState(false);
 
   const lista = produtos.data ?? [];
+  // Aviso de preço desatualizado: sobe toda vez que a página abre, para quem atualiza preços.
+  const desatualizados = useMemo(() => {
+    const r = precosDesatualizados(produtos.data ?? [], localToday());
+    return r.vencidos.length + r.semPreco.length;
+  }, [produtos.data]);
+  const mostrarAviso = podeMovimentar && verCusto && desatualizados > 0 && !avisoFechado;
 
   function exportarEstoque() {
     const linhas: LinhaPlanilhaEstoque[] = lista.map((p) => ({
@@ -201,6 +210,7 @@ function EstoquePage() {
             <TabsTrigger value="produtos">Produtos</TabsTrigger>
             <TabsTrigger value="movimentos">Movimentos</TabsTrigger>
             <TabsTrigger value="previsao">Previsão e compras</TabsTrigger>
+            <TabsTrigger value="alteracoes">Alterações</TabsTrigger>
           </TabsList>
           <TabsContent value="produtos" className="mt-4">
             <ListaProdutos
@@ -219,6 +229,9 @@ function EstoquePage() {
           <TabsContent value="previsao" className="mt-4">
             <PrevisaoEstoqueTab verCusto={verCusto} />
           </TabsContent>
+          <TabsContent value="alteracoes" className="mt-4">
+            <AlteracoesEstoque />
+          </TabsContent>
         </Tabs>
       )}
 
@@ -235,6 +248,9 @@ function EstoquePage() {
         />
       )}
       {dialogo?.tipo === "importar" && <ImportarDialog onClose={() => setDialogo(null)} />}
+      {mostrarAviso && (
+        <AvisoPrecosDesatualizados produtos={lista} onClose={() => setAvisoFechado(true)} />
+      )}
       {dialogo?.tipo === "xml" && (
         <NotaXmlDialog produtos={lista} verCusto={verCusto} onClose={() => setDialogo(null)} />
       )}
@@ -504,6 +520,7 @@ function ListaFilha({
         </table>
       </div>
       <Similares produtoId={produto.id} podeEditar={podeMovimentar} />
+      <AlteracoesEstoque produtoId={produto.id} />
       {outros.length > 0 && (
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">Últimas saídas e ajustes</p>

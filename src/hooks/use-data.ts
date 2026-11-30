@@ -402,6 +402,13 @@ export const useMovimentosEstoque = (produtoId?: string, enabled = true) =>
     enabled,
   });
 
+/** Logged product changes (0053): one product, or the latest of all. */
+export const useAlteracoesEstoque = (produtoId?: string) =>
+  useQuery({
+    queryKey: ["estoque", "alteracoes", produtoId ?? "todos"],
+    queryFn: () => estoqueRepository.alteracoes(produtoId),
+  });
+
 // ---------- Lista de material e previsão (0048) ----------
 /** Null data = migration 0048 isn't applied yet. */
 export const useMateriaisDaVenda = (vendaId: string) =>

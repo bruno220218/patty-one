@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { NotaNfe } from "./nfe-xml";
 import type {
+  CampoAlteracao,
   LinhaPlanilhaEstoque,
   MotivoPerda,
   TipoMovimento,
@@ -36,6 +37,22 @@ export interface ProdutoEstoque {
   precoReferenciaData: string | null;
   /** Where `custo` comes from: last Entrada or the reference price. */
   custoOrigem: "entrada" | "referencia" | null;
+  /** Last price update: Entrada with a value or the reference price (0053; null = never). */
+  precoAtualizadoEm: string | null;
+}
+
+/** One logged change of a product (view estoque.v_alteracoes, 0053). Price rows only for cost viewers. */
+export interface AlteracaoEstoque {
+  id: string;
+  produtoId: string | null;
+  produtoCodigo: string;
+  produtoNome: string;
+  campo: CampoAlteracao;
+  valorAnterior: string | null;
+  valorNovo: string | null;
+  detalhe: string | null;
+  alteradoPorNome: string | null;
+  createdAt: string;
 }
 
 /** One stock movement (view estoque.v_movimentos). */
@@ -177,6 +194,7 @@ interface ProdutoRow {
   preco_referencia?: N;
   preco_referencia_data?: string | null;
   custo_origem?: string | null;
+  preco_atualizado_em?: string | null;
 }
 interface MovimentoRow {
   id: string;
@@ -223,6 +241,13 @@ const produtoDaLinha = (r: ProdutoRow): ProdutoEstoque => ({
   precoReferenciaData: r.preco_referencia_data ?? null,
   custoOrigem:
     r.custo_origem === "entrada" || r.custo_origem === "referencia" ? r.custo_origem : null,
+  precoAtualizadoEm:
+    r.preco_atualizado_em !== undefined
+      ? r.preco_atualizado_em
+      : // before 0053: the newest of the reference date and the last entry, when there is a price
+        r.custo === null
+        ? null
+        : ([r.preco_referencia_data, r.ultima_entrada].filter(Boolean).sort().at(-1) ?? null),
 });
 
 const movimentoDaLinha = (r: MovimentoRow): MovimentoEstoque => ({
@@ -419,6 +444,46 @@ export const estoqueRepository = {
       throw erro(error);
     }
     return ((data ?? []) as ProdutoRow[]).map(produtoDaLinha);
+  },
+
+  /** Logged changes, newest first (one product, or everything); [] before migration 0053. */
+  async alteracoes(produtoId?: string, limite = 500): Promise<AlteracaoEstoque[]> {
+    let q = db
+      .from("v_alteracoes")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(limite);
+    if (produtoId) q = q.eq("produto_id", produtoId);
+    const { data, error } = await q;
+    if (error) {
+      if (estoqueAusente(error)) return [];
+      throw erro(error);
+    }
+    return (
+      (data ?? []) as {
+        id: string;
+        produto_id: string | null;
+        produto_codigo: string;
+        produto_nome: string;
+        campo: string;
+        valor_anterior: string | null;
+        valor_novo: string | null;
+        detalhe: string | null;
+        alterado_por_nome: string | null;
+        created_at: string;
+      }[]
+    ).map((a) => ({
+      id: a.id,
+      produtoId: a.produto_id,
+      produtoCodigo: a.produto_codigo,
+      produtoNome: a.produto_nome,
+      campo: a.campo as CampoAlteracao,
+      valorAnterior: a.valor_anterior,
+      valorNovo: a.valor_novo,
+      detalhe: a.detalhe,
+      alteradoPorNome: a.alterado_por_nome,
+      createdAt: a.created_at,
+    }));
   },
 
   /** Latest movements, newest first (one product, or everything). */

@@ -4,13 +4,18 @@ import {
   canListarMaterial,
   canMovimentarEstoque,
   canVerCustoEstoque,
+  formatValorAlteracao,
   filtrarProdutos,
   lerNumero,
   linhasDaPlanilha,
   linhasListaCompras,
   nomeDoSetor,
+  precosDesatualizados,
   sinalMovimento,
+  umMesAntes,
+  variacaoPreco,
 } from "./estoque-rules";
+import { diasEntre } from "./paineis-rules";
 
 const u = (...funcoes: string[]) => ({ funcoes });
 
@@ -126,5 +131,44 @@ describe("lista de compras (0048)", () => {
   it("quem monta a lista de material", () => {
     expect(canListarMaterial({ funcoes: ["projetos_especiais"] })).toBe(true);
     expect(canListarMaterial({ funcoes: ["comercial", "producao"] })).toBe(false);
+  });
+});
+
+describe("alterações e preço desatualizado (0053)", () => {
+  it("um mês antes respeita o fim do mês e a virada do ano", () => {
+    expect(umMesAntes("2026-11-30")).toBe("2026-10-30");
+    expect(umMesAntes("2026-03-31")).toBe("2026-02-28");
+    expect(umMesAntes("2028-03-31")).toBe("2028-02-29");
+    expect(umMesAntes("2027-01-15")).toBe("2026-12-15");
+    expect(diasEntre("2026-10-30", "2026-11-30")).toBe(31);
+  });
+  it("separa vencidos (mais antigo primeiro) e sem preço, só ativos", () => {
+    const p = (codigo: string, precoAtualizadoEm: string | null, ativo = true) => ({
+      codigo,
+      precoAtualizadoEm,
+      ativo,
+    });
+    const r = precosDesatualizados(
+      [
+        p("06.0002", "2026-09-01"),
+        p("06.0001", "2026-10-29"),
+        p("06.0003", "2026-10-30"),
+        p("06.0004", null),
+        p("06.0005", "2026-01-01", false),
+        p("06.0006", null, false),
+      ],
+      "2026-11-30",
+    );
+    expect(r.vencidos.map((x) => x.codigo)).toEqual(["06.0002", "06.0001"]);
+    expect(r.semPreco.map((x) => x.codigo)).toEqual(["06.0004"]);
+  });
+  it("mostra os valores do registro e a variação do preço", () => {
+    expect(formatValorAlteracao("valor_pago", "12.5000")).toMatch(/^R\$\s?12,50$/);
+    expect(formatValorAlteracao("estoque_minimo", "3.000")).toBe("3");
+    expect(formatValorAlteracao("fornecedor", null)).toBe("—");
+    expect(formatValorAlteracao("nome", "Chapa")).toBe("Chapa");
+    expect(variacaoPreco("40", "50")).toBe(25);
+    expect(variacaoPreco(null, "50")).toBeNull();
+    expect(variacaoPreco("0", "50")).toBeNull();
   });
 });
