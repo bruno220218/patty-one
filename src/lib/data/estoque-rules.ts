@@ -14,6 +14,8 @@ export const SETORES_ESTOQUE = [
   { prefixo: "06", nome: "Insumos" },
   { prefixo: "07", nome: "Ferramentas" },
   { prefixo: "08", nome: "EPI" },
+  { prefixo: "09", nome: "Limpeza e Copa" },
+  { prefixo: "10", nome: "Escritório" },
 ] as const;
 
 export const UNIDADES_ESTOQUE = [

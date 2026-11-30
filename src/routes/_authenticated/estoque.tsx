@@ -1226,7 +1226,7 @@ function ImportarDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>Importar planilha do estoque</DialogTitle>
           <DialogDescription>
             CSV com as colunas {COLUNAS_PLANILHA_ESTOQUE.join(", ")}. O produto é achado pelo código
-            ou pelo nome; sem par, é criado no setor informado (01 a 08 ou o nome). A quantidade
+            ou pelo nome; sem par, é criado no setor informado (01 a 10 ou o nome). A quantidade
             entra como Entrada — importar a mesma planilha duas vezes soma de novo.
           </DialogDescription>
         </DialogHeader>
