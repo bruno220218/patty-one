@@ -4,6 +4,8 @@ import {
   canListarMaterial,
   canMovimentarEstoque,
   canVerCustoEstoque,
+  categoriaPadrao,
+  nomeCategoria,
   formatValorAlteracao,
   filtrarProdutos,
   formatMedida,
@@ -203,5 +205,25 @@ describe("medidas e característica (0054)", () => {
       { Produto: "Lona", Largura: "1,06", Metragem: "65", Característica: "1000x1000" },
     ]);
     expect([l?.largura, l?.comprimento, l?.caracteristica]).toEqual(["1.06", "65", "1000x1000"]);
+  });
+});
+
+describe("categoria (0055)", () => {
+  it("produto novo segue o setor", () => {
+    expect(["01", "02", "05", "06", "07", "08", "09", "10"].map(categoriaPadrao)).toEqual([
+      "materia_prima",
+      "materia_prima",
+      "materia_prima",
+      "insumo",
+      "ferramenta_epi",
+      "ferramenta_epi",
+      "insumo",
+      "insumo",
+    ]);
+  });
+  it("mostra o nome da divisão, também no registro de alterações", () => {
+    expect(nomeCategoria("ferramenta_epi")).toBe("Ferramentas/EPI");
+    expect(formatValorAlteracao("categoria", "materia_prima")).toBe("Matéria-prima");
+    expect(formatValorAlteracao("categoria", null)).toBe("—");
   });
 });

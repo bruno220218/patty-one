@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { NotaNfe } from "./nfe-xml";
+import { categoriaPadrao } from "./estoque-rules";
 import type {
   CampoAlteracao,
+  CategoriaEstoque,
   LinhaPlanilhaEstoque,
   MotivoPerda,
   TipoMovimento,
@@ -43,6 +45,8 @@ export interface ProdutoEstoque {
   largura: number | null;
   comprimento: number | null;
   caracteristica: string | null;
+  /** Division of the Produtos tab (0055; before it, guessed from the sector). */
+  categoria: CategoriaEstoque;
 }
 
 /** One logged change of a product (view estoque.v_alteracoes, 0053). Price rows only for cost viewers. */
@@ -98,6 +102,7 @@ export interface ProdutoInput {
   largura: number | null;
   comprimento: number | null;
   caracteristica: string;
+  categoria: CategoriaEstoque;
 }
 
 export interface MovimentoInput {
@@ -206,6 +211,7 @@ interface ProdutoRow {
   largura?: N;
   comprimento?: N;
   caracteristica?: string | null;
+  categoria?: string | null;
 }
 interface MovimentoRow {
   id: string;
@@ -262,6 +268,10 @@ const produtoDaLinha = (r: ProdutoRow): ProdutoEstoque => ({
   largura: num(r.largura),
   comprimento: num(r.comprimento),
   caracteristica: r.caracteristica ?? null,
+  categoria:
+    r.categoria === "materia_prima" || r.categoria === "insumo" || r.categoria === "ferramenta_epi"
+      ? r.categoria
+      : categoriaPadrao(r.setor),
 });
 
 const movimentoDaLinha = (r: MovimentoRow): MovimentoEstoque => ({
@@ -530,6 +540,7 @@ export const estoqueRepository = {
         largura: p.largura,
         comprimento: p.comprimento,
         caracteristica: p.caracteristica,
+        categoria: p.categoria,
       },
     });
     if (error) throw erro(error);

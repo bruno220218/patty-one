@@ -18,6 +18,23 @@ export const SETORES_ESTOQUE = [
   { prefixo: "10", nome: "Escritório" },
 ] as const;
 
+/** The three divisions of the Produtos tab (0055). Independent of the sector, which stays in the code. */
+export const CATEGORIAS_ESTOQUE = [
+  { valor: "materia_prima", nome: "Matéria-prima" },
+  { valor: "insumo", nome: "Insumos" },
+  { valor: "ferramenta_epi", nome: "Ferramentas/EPI" },
+] as const;
+export type CategoriaEstoque = (typeof CATEGORIAS_ESTOQUE)[number]["valor"];
+export const nomeCategoria = (c: string | null) =>
+  CATEGORIAS_ESTOQUE.find((x) => x.valor === c)?.nome ?? c ?? "—";
+
+/** Category a new product gets when none is chosen (same rule as estoque.categoria_padrao, by sector). */
+export function categoriaPadrao(setor: string): CategoriaEstoque {
+  if (setor === "07" || setor === "08") return "ferramenta_epi";
+  if (setor === "01" || setor === "02" || setor === "05") return "materia_prima";
+  return "insumo";
+}
+
 export const UNIDADES_ESTOQUE = [
   "un",
   "m",
@@ -274,6 +291,7 @@ export const CAMPOS_ALTERACAO = {
   largura: "Largura (m)",
   comprimento: "Comprimento (m)",
   caracteristica: "Característica",
+  categoria: "Categoria",
 } as const;
 export type CampoAlteracao = keyof typeof CAMPOS_ALTERACAO;
 
@@ -283,6 +301,7 @@ export const campoDePreco = (campo: CampoAlteracao) =>
 /** A logged value as shown on screen: prices in R$, quantities without trailing zeros, "—" empty. */
 export function formatValorAlteracao(campo: CampoAlteracao, valor: string | null): string {
   if (valor === null || valor === "") return "—";
+  if (campo === "categoria") return nomeCategoria(valor);
   if (campoDePreco(campo) || ["estoque_minimo", "largura", "comprimento"].includes(campo)) {
     const n = Number(valor);
     if (Number.isFinite(n)) return campoDePreco(campo) ? formatCusto(n) : formatQtd(n);

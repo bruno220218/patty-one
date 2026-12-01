@@ -66,6 +66,9 @@ import {
   MOTIVOS_PERDA,
   parseCsv,
   SETORES_ESTOQUE,
+  CATEGORIAS_ESTOQUE,
+  categoriaPadrao,
+  type CategoriaEstoque,
   toCsv,
   UNIDADES_ESTOQUE,
   type ImportacaoEstoque,
@@ -282,8 +285,17 @@ function ListaProdutos({
 }) {
   const [busca, setBusca] = useState("");
   const [setor, setSetor] = useState("");
+  const [categoria, setCategoria] = useState<CategoriaEstoque>("materia_prima");
   const [aberto, setAberto] = useState<string | null>(null);
-  const vis = useMemo(() => filtrarProdutos(produtos, busca, setor), [produtos, busca, setor]);
+  const filtrados = useMemo(
+    () => filtrarProdutos(produtos, busca, setor),
+    [produtos, busca, setor],
+  );
+  const vis = useMemo(
+    () => filtrados.filter((p) => p.categoria === categoria),
+    [filtrados, categoria],
+  );
+  const contagem = (c: CategoriaEstoque) => filtrados.filter((p) => p.categoria === c).length;
   const colunas = verCusto ? 8 : 7;
 
   if (produtos.length === 0) {
@@ -323,7 +335,41 @@ function ListaProdutos({
           ))}
         </select>
       </div>
-      <p className="text-sm text-muted-foreground">{vis.length} produtos</p>
+      <div
+        role="tablist"
+        aria-label="Divisão do estoque"
+        className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/40 p-1"
+      >
+        {CATEGORIAS_ESTOQUE.map((c) => {
+          const ativo = c.valor === categoria;
+          return (
+            <button
+              key={c.valor}
+              type="button"
+              role="tab"
+              aria-selected={ativo}
+              onClick={() => {
+                setCategoria(c.valor);
+                setAberto(null);
+              }}
+              className={cn(
+                "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                ativo
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {c.nome}
+              <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">
+                {contagem(c.valor)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {vis.length} {vis.length === 1 ? "produto" : "produtos"}
+      </p>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/60 text-xs text-muted-foreground">
@@ -817,10 +863,13 @@ function ProdutoDialog({
     largura: produto?.largura == null ? "" : formatQtd(produto.largura),
     comprimento: produto?.comprimento == null ? "" : formatQtd(produto.comprimento),
     caracteristica: produto?.caracteristica ?? "",
+    categoria: (produto?.categoria ?? null) as CategoriaEstoque | null,
   });
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState(false);
   const set = (p: Partial<typeof f>) => setF((v) => ({ ...v, ...p }));
+  // Until someone picks one, a new product follows its sector (01/02/05 → Matéria-prima…).
+  const categoria = f.categoria ?? categoriaPadrao(f.setor);
 
   async function salvar() {
     setSalvando(true);
@@ -839,6 +888,7 @@ function ProdutoDialog({
           largura: lerNumero(f.largura),
           comprimento: lerNumero(f.comprimento),
           caracteristica: f.caracteristica,
+          categoria,
         }),
       produto ? "Produto salvo" : "Produto cadastrado",
     );
@@ -884,6 +934,26 @@ function ProdutoDialog({
               ))}
             </select>
           </Campo>
+          <div className="space-y-1.5 sm:col-span-2">
+            <p id="pr-cat" className="text-sm font-medium">
+              Categoria
+            </p>
+            <div role="radiogroup" aria-labelledby="pr-cat" className="grid grid-cols-3 gap-1">
+              {CATEGORIAS_ESTOQUE.map((c) => (
+                <Button
+                  key={c.valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={categoria === c.valor}
+                  variant={categoria === c.valor ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => set({ categoria: c.valor })}
+                >
+                  {c.nome}
+                </Button>
+              ))}
+            </div>
+          </div>
           <Campo id="pr-nome" label="Produto" className="sm:col-span-2">
             <Input
               id="pr-nome"
