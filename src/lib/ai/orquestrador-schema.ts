@@ -6,7 +6,7 @@ import { z } from "zod";
  */
 
 /** Where a sector's data comes from today. null = not in Patty One yet (answers without AI). */
-export type FonteDados = "pcp" | "comercial";
+export type FonteDados = "pcp" | "comercial" | "orcamentos" | "criacao" | "compras" | "mapeamento";
 
 export interface DefinicaoSetor {
   id: SetorId;
@@ -50,8 +50,9 @@ export const SETORES: DefinicaoSetor[] = [
     id: "orcamentos",
     nome: "Orçamentos",
     ferramenta: "consultar_orcamentos",
-    descricao: "Orçamentos: fila de orçamentos, previsão de entrega, medidas que faltam.",
-    fonte: null,
+    descricao:
+      "Orçamentos (Projetos Especiais): fila com Projetos, aguardando a Gestão, fechados sem proposta, briefings de orçamento sem orçamento e medidas que faltam.",
+    fonte: "orcamentos",
   },
   {
     id: "criacao",
@@ -59,7 +60,7 @@ export const SETORES: DefinicaoSetor[] = [
     ferramenta: "consultar_criacao",
     descricao:
       "Criação: briefings de layout/vinheta, saída de serviços, painéis RGB, impressão 3D.",
-    fonte: null,
+    fonte: "criacao",
   },
   {
     id: "projetos",
@@ -73,8 +74,9 @@ export const SETORES: DefinicaoSetor[] = [
     id: "compras",
     nome: "Compras e Estoque",
     ferramenta: "consultar_compras_estoque",
-    descricao: "Compras e Estoque: estoque mínimo, compras por OS, prazo de fornecedor.",
-    fonte: null,
+    descricao:
+      "Compras e Estoque: itens abaixo do estoque mínimo, material que falta para os serviços aprovados (por OS/pedido), saldo e reservas.",
+    fonte: "compras",
   },
   {
     id: "externa",
@@ -89,14 +91,21 @@ export const SETORES: DefinicaoSetor[] = [
     ferramenta: "consultar_mapeamento",
     descricao:
       "Mapeamento: pontos de outdoor livres por bi-semana, corte de liberação, roteiro de colagem.",
-    fonte: null,
+    fonte: "mapeamento",
   },
 ];
 
 export const setorPorFerramenta = new Map(SETORES.map((s) => [s.ferramenta, s]));
 
 /** The sectors whose data the page should load and send. */
-export const FONTES: FonteDados[] = ["pcp", "comercial"];
+export const FONTES: FonteDados[] = [
+  "pcp",
+  "comercial",
+  "orcamentos",
+  "criacao",
+  "compras",
+  "mapeamento",
+];
 
 /** Max size of the data the page sends (characters of JSON). */
 export const MAX_DADOS_CHARS = 1_500_000;
@@ -119,7 +128,16 @@ export const orquestradorRequestSchema = z.object({
     .object({ nome: z.string().max(120), funcoes: z.array(z.string().max(40)).max(12) })
     .default({ nome: "", funcoes: [] }),
   /** Loaded by the page as the signed-in person (RLS applies); null = no access or failed. */
-  dados: z.object({ pcp: dadosSchema, comercial: dadosSchema }).default({}),
+  dados: z
+    .object({
+      pcp: dadosSchema,
+      comercial: dadosSchema,
+      orcamentos: dadosSchema,
+      criacao: dadosSchema,
+      compras: dadosSchema,
+      mapeamento: dadosSchema,
+    })
+    .default({}),
 });
 export type OrquestradorRequest = z.input<typeof orquestradorRequestSchema>;
 export type OrquestradorPedido = z.output<typeof orquestradorRequestSchema>;

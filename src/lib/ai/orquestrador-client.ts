@@ -2,12 +2,14 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   canGerirOperacao,
   canVender,
+  canVerCustoEstoque,
   hojeISO,
   operacaoRepository,
   proximoDiaUtil,
   type CurrentUser,
 } from "@/lib/data";
 import { skillComercialRepository } from "@/lib/data/cloud-skill-comercial";
+import { skillSetoresRepository } from "@/lib/data/cloud-skill-setores";
 import type { FonteDados, OrquestradorRequest, OrquestradorResposta } from "./orquestrador-schema";
 
 export class OrquestradorError extends Error {}
@@ -27,7 +29,7 @@ export async function carregarDadosSetores(me: CurrentUser): Promise<DadosSetore
       return null;
     }
   };
-  const [pcp, comercial] = await Promise.all([
+  const [pcp, comercial, orcamentos, criacao, compras, mapeamento] = await Promise.all([
     canGerirOperacao(me)
       ? tentar(() => operacaoRepository.entradaSkillPcp(hoje, proximoDiaUtil(hoje)))
       : Promise.resolve(null),
@@ -35,8 +37,16 @@ export async function carregarDadosSetores(me: CurrentUser): Promise<DadosSetore
       ? // Gestão sees everyone's portfolio; a seller, their own.
         tentar(() => skillComercialRepository.entrada(hoje, me.isGestor ? "" : me.name))
       : Promise.resolve(null),
+    // Orçamentos only for who sees costs (otherwise the list comes back empty, not "no access").
+    canVerCustoEstoque(me)
+      ? tentar(() => skillSetoresRepository.orcamentos(hoje))
+      : Promise.resolve(null),
+    // The whole approved team reads these; RLS masks costs.
+    tentar(() => skillSetoresRepository.criacao(hoje)),
+    tentar(() => skillSetoresRepository.compras(hoje)),
+    tentar(() => skillSetoresRepository.mapeamento(hoje)),
   ]);
-  return { pcp, comercial };
+  return { pcp, comercial, orcamentos, criacao, compras, mapeamento };
 }
 
 export async function perguntarOrquestrador(

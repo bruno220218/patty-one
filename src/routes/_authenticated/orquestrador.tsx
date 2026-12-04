@@ -44,6 +44,8 @@ const EXEMPLOS = [
   "Quais CIs vencem nos próximos dias e ainda não foram renovadas?",
   "Tem proposta parada esperando resposta do cliente?",
   "Como está a carga da produção para amanhã?",
+  "Que material falta comprar para os serviços aprovados?",
+  "Quais pontos de outdoor estão livres na próxima bi-semana?",
 ];
 
 const ROTULO: Record<SituacaoSetor, string> = {
@@ -135,7 +137,7 @@ function OrquestradorPage() {
     <>
       <PageHeader
         title="Orquestrador"
-        description="Pergunte sobre a operação. Ele consulta os setores e responde com os dados do Patty One. Hoje PCP e Comercial já têm dados; os outros setores entram aos poucos."
+        description="Pergunte sobre a operação. Ele consulta os setores e responde com os dados do Patty One. Hoje PCP, Comercial, Orçamentos, Compras e Estoque, Criação e Mapeamento já têm dados; Projetos e Externa ainda não."
         action={
           mensagens.length > 0 && (
             <Button variant="outline" className="h-10" onClick={recomecar} disabled={enviando}>
