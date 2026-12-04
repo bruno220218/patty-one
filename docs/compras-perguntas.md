@@ -1,10 +1,35 @@
 # Setor Compras: proposta e perguntas
 
-**Para:** Vitor · **Situação:** substituído em 27/11/2026 pelo plano em `docs/estoque-plano.md`
+**Para:** Vitor · **Situação:** respondido em 04/12/2026 (ver "Decisões" logo abaixo). O estoque
+foi feito antes, pelo plano em `docs/estoque-plano.md` (0046–0055).
 
 No PattyOne, "Compras e Estoque" era só uma tela "Em breve": não existe regra antiga para copiar.
 Este arquivo traz uma proposta de como o setor funcionaria no app e as perguntas que decidem os
 detalhes. Cada pergunta já tem uma **sugestão**: se ela servir, basta escrever "ok".
+
+---
+
+## Decisões (04/12/2026)
+
+O estoque já existe (produtos com código, entradas pelo XML da NF-e, baixas por ordem, estoque
+mínimo, previsão e falta por ordem). Compras entra em cima dele:
+
+| Assunto             | Decisão                                                                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Quem compra         | A função **Estoque** (mais Gestão e Direção) faz cotação, pedido de compra e recebimento. Não há função nova.                             |
+| Quem pede material  | **Qualquer pessoa aprovada** abre uma solicitação de compra (a produção pelo celular).                                                    |
+| Aprovação           | **Todo pedido de compra é aprovado** pela Gestão/Direção antes de ir ao fornecedor.                                                       |
+| Cotação             | **Opcional**; o app guarda as cotações e o último preço pago para comparar.                                                               |
+| Envio ao fornecedor | O app gera o pedido com número em **texto pronto para o WhatsApp e PDF**.                                                                 |
+| Falta → compra      | A tela de Compras **sugere** o que comprar (falta por ordem e abaixo do mínimo) com "Gerar solicitação"; nada é criado sozinho.           |
+| Recebimento         | **Importar o XML da nota no pedido**: liga ao pedido aberto do fornecedor, dá entrada no estoque e marca o que chegou (parcial ou total). |
+| Conta a pagar       | Nasce **no recebimento**, com as parcelas/vencimentos combinados no pedido, categoria Fornecedor.                                         |
+| Prazo do fornecedor | O pedido guarda a **data prometida**; o app aprende o **prazo médio** de cada fornecedor pelos recebimentos e avisa "compre até dia X".   |
+| Almoxarifado        | O **Estoque separa, entrega e dá a baixa** apontando a ordem.                                                                             |
+| Primeira tela       | **Pedido de compra + recebimento** (resolve a "falta que já foi comprada"); depois solicitações; depois cotações.                         |
+| Problemas a atacar  | Compra em cima da hora, material errado ou informação incompleta, falta de controle de gastos.                                            |
+
+As perguntas abaixo ficam como registro; as respostas estão na tabela.
 
 ---
 

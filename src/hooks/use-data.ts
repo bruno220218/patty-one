@@ -35,6 +35,8 @@ import {
   projectRepository,
   teamRepository,
   estoqueRepository,
+  comprasRepository,
+  hojeISO,
   fluxoOrcamentoRepository,
   orcamentosPERepository,
   orcamentoRepository,
@@ -507,4 +509,48 @@ export const useOrcamentoDoBriefing = (briefingId: string) =>
     queryKey: ["orcamentos-pe", "briefing", briefingId],
     queryFn: () => orcamentosPERepository.porBriefing(briefingId),
     enabled: !!briefingId,
+  });
+
+// ---------- Compras (0059) ----------
+/** Null data = migration 0059 isn't applied yet. */
+export const useSolicitacoesCompra = (enabled = true) =>
+  useQuery({
+    queryKey: ["compras", "solicitacoes"],
+    queryFn: () => comprasRepository.solicitacoes(),
+    enabled,
+  });
+
+export const usePedidosCompra = (enabled = true) =>
+  useQuery({
+    queryKey: ["compras", "pedidos"],
+    queryFn: () => comprasRepository.pedidos(),
+    enabled,
+  });
+
+export const usePedidoCompra = (id: string) =>
+  useQuery({
+    queryKey: ["compras", "pedido", id],
+    queryFn: () => comprasRepository.pedido(id),
+    enabled: !!id,
+  });
+
+export const useCotacoesCompra = (enabled = true) =>
+  useQuery({
+    queryKey: ["compras", "cotacoes"],
+    queryFn: () => comprasRepository.cotacoes(),
+    enabled,
+  });
+
+export const usePrazosFornecedor = (enabled = true) =>
+  useQuery({
+    queryKey: ["compras", "prazos"],
+    queryFn: () => comprasRepository.prazos(),
+    enabled,
+  });
+
+export const useSugestoesCompra = (enabled = true) =>
+  useQuery({
+    queryKey: ["compras", "sugestoes"],
+    queryFn: () => comprasRepository.sugestoes(hojeISO()),
+    enabled,
   });

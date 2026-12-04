@@ -253,7 +253,12 @@ export type NotificationTipo =
   | "orcamento_aprovacao"
   | "orcamento_aprovado"
   | "orcamento_devolvido"
-  | "orcamento_ajuste";
+  | "orcamento_ajuste"
+  | "compra_solicitada"
+  | "compra_aprovacao"
+  | "compra_aprovada"
+  | "compra_devolvida"
+  | "compra_recebida";
 
 /** In-app notification: a task was completed, or a liberação moved in the approval flow. */
 export interface AppNotification {

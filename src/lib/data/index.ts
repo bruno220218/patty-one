@@ -116,6 +116,8 @@ export * from "./dashboard";
 export * from "./cloud-dashboard";
 export * from "./estoque-rules";
 export * from "./cloud-estoque";
+export * from "./compras-rules";
+export * from "./cloud-compras";
 export * from "./orcamento-rules";
 export * from "./cloud-orcamento";
 export * from "./cloud-orcamentos-pe";

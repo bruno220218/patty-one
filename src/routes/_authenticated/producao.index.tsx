@@ -28,6 +28,8 @@ import {
   canGerirOperacao,
   dataBR,
   formatQtd,
+  faltaSemCompra,
+  type FaltaDaOrdem,
   progressoOrdem,
   STATUS_ORDEM,
   textoAlertaPrazo,
@@ -173,7 +175,7 @@ function OrdensPage() {
                       <div className="flex items-center gap-2 text-sm font-semibold">
                         <span>Ordem nº {o.numero}</span>
                         <Badge variant="outline">{o.tipo}</Badge>
-                        {faltas?.has(o.id) && <Badge variant="destructive">Falta material</Badge>}
+                        <SeloMaterial faltas={faltas?.get(o.id)} />
                       </div>
                       <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
                     </div>
@@ -292,18 +294,7 @@ function OrdensPage() {
                             Urgente
                           </Badge>
                         )}
-                        {faltas?.has(o.id) && (
-                          <Badge
-                            variant="outline"
-                            className="ml-2 border-destructive/50 text-destructive"
-                            title={faltas
-                              .get(o.id)!
-                              .map((f) => `${f.produto}: faltam ${formatQtd(f.falta)} ${f.unidade}`)
-                              .join(" · ")}
-                          >
-                            Falta material
-                          </Badge>
-                        )}
+                        <SeloMaterial faltas={faltas?.get(o.id)} className="ml-2" />
                       </td>
                       <td className="p-3">
                         <span className="inline-flex items-center gap-1.5">
@@ -405,5 +396,51 @@ function OrdensPage() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Shortage of an ordem: "Falta material" when something isn't bought yet; "Material comprado"
+ * (with the latest promised date) when every missing part already has an approved purchase order.
+ */
+function SeloMaterial({
+  faltas,
+  className,
+}: {
+  faltas?: FaltaDaOrdem[] | undefined;
+  className?: string;
+}) {
+  if (!faltas?.length) return null;
+  const semCompra = faltas.some((f) => faltaSemCompra(f) > 0);
+  const chega = faltas
+    .map((f) => f.chegaEm)
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1);
+  const titulo = faltas
+    .map((f) => {
+      const sc = faltaSemCompra(f);
+      const comprado =
+        f.aCaminho > 0
+          ? ` (${formatQtd(f.aCaminho)} comprado${sc > 0 ? `, ${formatQtd(sc)} sem compra` : ""})`
+          : "";
+      return `${f.produto}: faltam ${formatQtd(f.falta)} ${f.unidade}${comprado}`;
+    })
+    .join(" · ");
+  return (
+    <Badge
+      variant="outline"
+      title={titulo}
+      className={cn(
+        semCompra
+          ? "border-destructive/50 text-destructive"
+          : "border-amber-400/60 text-amber-700 dark:text-amber-400",
+        className,
+      )}
+    >
+      {semCompra
+        ? "Falta material"
+        : `Material comprado${chega ? ` · chega ${chega.split("-").reverse().slice(0, 2).join("/")}` : ""}`}
+    </Badge>
   );
 }

@@ -193,6 +193,35 @@ function NotificationText({ n }: { n: AppNotification }) {
         </span>
       );
     }
+    case "compra_solicitada":
+      return (
+        <span className="block break-words">
+          {who} <span className="font-semibold">pediu material</span> (nº {n.refNumero}):{" "}
+          {n.projectName}
+          {n.detalhe && <span className="mt-0.5 block text-muted-foreground">{n.detalhe}</span>}
+        </span>
+      );
+    case "compra_aprovacao":
+    case "compra_aprovada":
+    case "compra_devolvida":
+    case "compra_recebida": {
+      const texto = {
+        compra_aprovacao: "mandou para você aprovar o",
+        compra_aprovada: "aprovou o",
+        compra_devolvida: "devolveu para revisar o",
+        compra_recebida: "recebeu a nota do",
+      }[n.tipo];
+      return (
+        <span className="block break-words">
+          {who} <span className="font-semibold">{texto}</span>{" "}
+          <span className="font-medium">
+            pedido de compra nº {n.refNumero}
+            {n.projectName && ` · ${n.projectName}`}
+          </span>
+          {n.detalhe && <span className="mt-0.5 block text-muted-foreground">{n.detalhe}</span>}
+        </span>
+      );
+    }
     case "prazo_solicitado":
     case "prazo_definido": {
       const pedido = (
@@ -317,7 +346,13 @@ export function NotificationBell({
     setOpen(false);
     if (n.readAt === null) void run(() => notificationRepository.markRead(n.id));
     if (n.link.startsWith("/")) {
-      await navigate({ to: n.link });
+      // Links may carry a query (e.g. /compras?aba=solicitacoes).
+      const [caminho, consulta] = n.link.split("?");
+      await navigate(
+        (consulta
+          ? { to: caminho, search: Object.fromEntries(new URLSearchParams(consulta)) }
+          : { to: caminho }) as never,
+      );
     } else if (n.tipo !== "tarefa_concluida" && n.liberacaoId) {
       // Approved: go to the production project when there is one.
       if (n.tipo === "liberacao_aprovada" && n.projectId) {

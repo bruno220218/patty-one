@@ -14,6 +14,7 @@ import { ClientePicker, TOM, selectClass } from "@/components/app/operacao-ui";
 import { ProdutoPicker } from "@/components/app/estoque-produto-picker";
 import { useDataAction } from "@/hooks/use-data";
 import {
+  comprasRepository,
   estoqueRepository,
   formatarCnpj,
   formatCusto,
@@ -66,10 +67,22 @@ export function NotaXmlDialog({
   produtos,
   verCusto,
   onClose,
+  pedido,
 }: {
   produtos: ProdutoEstoque[];
   verCusto: boolean;
   onClose: () => void;
+  /**
+   * Receiving a purchase order (0059): the supplier is the order's, and the import also marks
+   * what arrived and creates the conta a pagar (receber_pedido_compra).
+   */
+  pedido?: {
+    id: string;
+    numero: number;
+    fornecedorId: string;
+    fornecedor: string;
+    itens: { produtoId: string; produto: string; pendente: number; unidade: string }[];
+  };
 }) {
   const run = useDataAction();
   const [nota, setNota] = useState<NotaNfe | null>(null);
@@ -92,14 +105,22 @@ export function NotaXmlDialog({
       const ident = await estoqueRepository.identificarNota(n);
       setNota(n);
       setJaImportada(ident.jaImportada);
-      if (ident.fornecedorId) setFornecedor({ id: ident.fornecedorId, nome: n.fornecedorNome });
+      if (pedido) setFornecedor({ id: pedido.fornecedorId, nome: pedido.fornecedor });
+      else if (ident.fornecedorId)
+        setFornecedor({ id: ident.fornecedorId, nome: n.fornecedorNome });
+      // On an order with a single product still pending, an unknown item is probably that one.
+      const unicoPendente =
+        pedido && pedido.itens.filter((x) => x.pendente > 0).length === 1
+          ? pedido.itens.find((x) => x.pendente > 0)!.produtoId
+          : null;
       setLinhas(
         n.itens.map((item, i) => {
           const s = ident.itens[i];
           const fator = s?.fator ?? 1;
+          const sugerido = s?.produtoId ?? (n.itens.length === 1 ? unicoPendente : null);
           return {
-            acao: s?.produtoId ? "produto" : "novo",
-            produtoId: s?.produtoId ?? null,
+            acao: sugerido || pedido ? "produto" : "novo",
+            produtoId: sugerido ?? null,
             origem: s?.origem ?? null,
             novoSetor: "",
             novoNome: nomeBonito(item.nome),
@@ -133,8 +154,13 @@ export function NotaXmlDialog({
     if (!nota) return;
     setEnviando(true);
     const ok = await run(
-      () => estoqueRepository.importarNota(nota, fornecedor?.id ?? null, linhas),
-      `Nota ${nota.numero} importada: ${importados} ${importados === 1 ? "entrada" : "entradas"}`,
+      () =>
+        pedido
+          ? comprasRepository.receberPedido(pedido.id, nota, pedido.fornecedorId, linhas)
+          : estoqueRepository.importarNota(nota, fornecedor?.id ?? null, linhas),
+      pedido
+        ? `Pedido nº ${pedido.numero}: nota ${nota.numero} recebida e conta a pagar criada`
+        : `Nota ${nota.numero} importada: ${importados} ${importados === 1 ? "entrada" : "entradas"}`,
     );
     setEnviando(false);
     if (ok) onClose();
@@ -144,8 +170,12 @@ export function NotaXmlDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Importar XML da nota</DialogTitle>
+          <DialogTitle>
+            {pedido ? `Receber o pedido de compra nº ${pedido.numero}` : "Importar XML da nota"}
+          </DialogTitle>
           <DialogDescription>
+            {pedido &&
+              "O que vier na nota dá entrada no estoque, marca o recebido no pedido e cria a conta a pagar com as parcelas combinadas. "}
             Cada item da nota entra como Entrada no estoque. Item com nome diferente do nosso:
             escolha o produto uma vez e o nome fica ligado a ele (similar) — a próxima nota desse
             fornecedor já vem reconhecida.
@@ -188,13 +218,35 @@ export function NotaXmlDialog({
                   {nota.fornecedorNome}{" "}
                   <span className="text-muted-foreground">{formatarCnpj(nota.cnpj)}</span>
                 </p>
-                <ClientePicker
-                  placeholder="Fornecedor nos cadastros (opcional)…"
-                  value={fornecedor}
-                  onChange={setFornecedor}
-                />
+                {pedido ? (
+                  <p className="text-muted-foreground">
+                    Fornecedor do pedido:{" "}
+                    <span className="text-foreground">{pedido.fornecedor}</span>
+                  </p>
+                ) : (
+                  <ClientePicker
+                    placeholder="Fornecedor nos cadastros (opcional)…"
+                    value={fornecedor}
+                    onChange={setFornecedor}
+                  />
+                )}
               </div>
             </div>
+
+            {pedido && (
+              <div className="rounded-md border px-3 py-2 text-sm">
+                <p className="font-medium">Falta chegar neste pedido</p>
+                <ul className="text-muted-foreground">
+                  {pedido.itens
+                    .filter((x) => x.pendente > 0)
+                    .map((x) => (
+                      <li key={x.produtoId}>
+                        {x.produto}: {formatQtd(x.pendente)} {x.unidade}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
 
             {jaImportada && (
               <p
@@ -361,7 +413,7 @@ export function NotaXmlDialog({
             disabled={!nota || jaImportada || enviando || pendentes > 0 || importados === 0}
           >
             <FileCode2 />
-            Importar nota
+            {pedido ? "Receber nota" : "Importar nota"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -26,6 +26,7 @@ import {
   type MaterialItem,
   type ProdutoEstoque,
 } from "@/lib/data";
+import { formatDateOnly } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -201,6 +202,18 @@ export function MaterialDaOrdem({ ordemId }: { ordemId: string }) {
         <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           Falta material para esta ordem: {faltas.map((f) => f.produto).join(", ")}. O saldo vai
           primeiro para os serviços que entregam antes.
+          {faltas.some((f) => f.aCaminho > 0) && (
+            <span className="mt-1 block text-amber-700 dark:text-amber-400">
+              Já comprado:{" "}
+              {faltas
+                .filter((f) => f.aCaminho > 0)
+                .map(
+                  (f) =>
+                    `${f.produto} ${formatQtd(f.aCaminho)} ${f.unidade}${f.chegaEm ? ` (chega ${formatDateOnly(f.chegaEm)})` : ""}`,
+                )
+                .join(", ")}
+            </span>
+          )}
         </p>
       )}
       <TabelaMaterial

@@ -47,6 +47,8 @@ import { Route as AuthenticatedCisNovaRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedComercialIndexRouteImport } from './routes/_authenticated/comercial.index'
 import { Route as AuthenticatedComercialVendaIdRouteImport } from './routes/_authenticated/comercial.$vendaId'
 import { Route as AuthenticatedComercialHistoricoRouteImport } from './routes/_authenticated/comercial.historico'
+import { Route as AuthenticatedComprasIndexRouteImport } from './routes/_authenticated/compras.index'
+import { Route as AuthenticatedComprasPedidoIdRouteImport } from './routes/_authenticated/compras.$pedidoId'
 import { Route as AuthenticatedFinanceiroIndexRouteImport } from './routes/_authenticated/financeiro.index'
 import { Route as AuthenticatedLiberacoesIndexRouteImport } from './routes/_authenticated/liberacoes.index'
 import { Route as AuthenticatedLiberacoesLiberacaoIdRouteImport } from './routes/_authenticated/liberacoes.$liberacaoId'
@@ -278,6 +280,18 @@ const AuthenticatedComercialHistoricoRoute =
     path: '/comercial/historico',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedComprasIndexRoute =
+  AuthenticatedComprasIndexRouteImport.update({
+    id: '/compras/',
+    path: '/compras/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedComprasPedidoIdRoute =
+  AuthenticatedComprasPedidoIdRouteImport.update({
+    id: '/compras/$pedidoId',
+    path: '/compras/$pedidoId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFinanceiroIndexRoute =
   AuthenticatedFinanceiroIndexRouteImport.update({
     id: '/financeiro/',
@@ -443,6 +457,7 @@ export interface FileRoutesByFullPath {
   '/cis/nova': typeof AuthenticatedCisNovaRoute
   '/comercial/$vendaId': typeof AuthenticatedComercialVendaIdRoute
   '/comercial/historico': typeof AuthenticatedComercialHistoricoRoute
+  '/compras/$pedidoId': typeof AuthenticatedComprasPedidoIdRoute
   '/liberacoes/$liberacaoId': typeof AuthenticatedLiberacoesLiberacaoIdRoute
   '/liberacoes/nova': typeof AuthenticatedLiberacoesNovaRoute
   '/midia-ooh/$pontoId': typeof AuthenticatedMidiaOohPontoIdRoute
@@ -462,6 +477,7 @@ export interface FileRoutesByFullPath {
   '/checklists/': typeof AuthenticatedChecklistsIndexRoute
   '/cis/': typeof AuthenticatedCisIndexRoute
   '/comercial/': typeof AuthenticatedComercialIndexRoute
+  '/compras/': typeof AuthenticatedComprasIndexRoute
   '/financeiro/': typeof AuthenticatedFinanceiroIndexRoute
   '/liberacoes/': typeof AuthenticatedLiberacoesIndexRoute
   '/midia-ooh/': typeof AuthenticatedMidiaOohIndexRoute
@@ -503,6 +519,7 @@ export interface FileRoutesByTo {
   '/cis/nova': typeof AuthenticatedCisNovaRoute
   '/comercial/$vendaId': typeof AuthenticatedComercialVendaIdRoute
   '/comercial/historico': typeof AuthenticatedComercialHistoricoRoute
+  '/compras/$pedidoId': typeof AuthenticatedComprasPedidoIdRoute
   '/liberacoes/$liberacaoId': typeof AuthenticatedLiberacoesLiberacaoIdRoute
   '/liberacoes/nova': typeof AuthenticatedLiberacoesNovaRoute
   '/midia-ooh/$pontoId': typeof AuthenticatedMidiaOohPontoIdRoute
@@ -522,6 +539,7 @@ export interface FileRoutesByTo {
   '/checklists': typeof AuthenticatedChecklistsIndexRoute
   '/cis': typeof AuthenticatedCisIndexRoute
   '/comercial': typeof AuthenticatedComercialIndexRoute
+  '/compras': typeof AuthenticatedComprasIndexRoute
   '/financeiro': typeof AuthenticatedFinanceiroIndexRoute
   '/liberacoes': typeof AuthenticatedLiberacoesIndexRoute
   '/midia-ooh': typeof AuthenticatedMidiaOohIndexRoute
@@ -566,6 +584,7 @@ export interface FileRoutesById {
   '/_authenticated/cis/nova': typeof AuthenticatedCisNovaRoute
   '/_authenticated/comercial/$vendaId': typeof AuthenticatedComercialVendaIdRoute
   '/_authenticated/comercial/historico': typeof AuthenticatedComercialHistoricoRoute
+  '/_authenticated/compras/$pedidoId': typeof AuthenticatedComprasPedidoIdRoute
   '/_authenticated/liberacoes/$liberacaoId': typeof AuthenticatedLiberacoesLiberacaoIdRoute
   '/_authenticated/liberacoes/nova': typeof AuthenticatedLiberacoesNovaRoute
   '/_authenticated/midia-ooh/$pontoId': typeof AuthenticatedMidiaOohPontoIdRoute
@@ -585,6 +604,7 @@ export interface FileRoutesById {
   '/_authenticated/checklists/': typeof AuthenticatedChecklistsIndexRoute
   '/_authenticated/cis/': typeof AuthenticatedCisIndexRoute
   '/_authenticated/comercial/': typeof AuthenticatedComercialIndexRoute
+  '/_authenticated/compras/': typeof AuthenticatedComprasIndexRoute
   '/_authenticated/financeiro/': typeof AuthenticatedFinanceiroIndexRoute
   '/_authenticated/liberacoes/': typeof AuthenticatedLiberacoesIndexRoute
   '/_authenticated/midia-ooh/': typeof AuthenticatedMidiaOohIndexRoute
@@ -628,6 +648,7 @@ export interface FileRouteTypes {
     | '/cis/nova'
     | '/comercial/$vendaId'
     | '/comercial/historico'
+    | '/compras/$pedidoId'
     | '/liberacoes/$liberacaoId'
     | '/liberacoes/nova'
     | '/midia-ooh/$pontoId'
@@ -647,6 +668,7 @@ export interface FileRouteTypes {
     | '/checklists/'
     | '/cis/'
     | '/comercial/'
+    | '/compras/'
     | '/financeiro/'
     | '/liberacoes/'
     | '/midia-ooh/'
@@ -688,6 +710,7 @@ export interface FileRouteTypes {
     | '/cis/nova'
     | '/comercial/$vendaId'
     | '/comercial/historico'
+    | '/compras/$pedidoId'
     | '/liberacoes/$liberacaoId'
     | '/liberacoes/nova'
     | '/midia-ooh/$pontoId'
@@ -707,6 +730,7 @@ export interface FileRouteTypes {
     | '/checklists'
     | '/cis'
     | '/comercial'
+    | '/compras'
     | '/financeiro'
     | '/liberacoes'
     | '/midia-ooh'
@@ -750,6 +774,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cis/nova'
     | '/_authenticated/comercial/$vendaId'
     | '/_authenticated/comercial/historico'
+    | '/_authenticated/compras/$pedidoId'
     | '/_authenticated/liberacoes/$liberacaoId'
     | '/_authenticated/liberacoes/nova'
     | '/_authenticated/midia-ooh/$pontoId'
@@ -769,6 +794,7 @@ export interface FileRouteTypes {
     | '/_authenticated/checklists/'
     | '/_authenticated/cis/'
     | '/_authenticated/comercial/'
+    | '/_authenticated/compras/'
     | '/_authenticated/financeiro/'
     | '/_authenticated/liberacoes/'
     | '/_authenticated/midia-ooh/'
@@ -1057,6 +1083,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedComercialHistoricoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/compras/': {
+      id: '/_authenticated/compras/'
+      path: '/compras'
+      fullPath: '/compras/'
+      preLoaderRoute: typeof AuthenticatedComprasIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/compras/$pedidoId': {
+      id: '/_authenticated/compras/$pedidoId'
+      path: '/compras/$pedidoId'
+      fullPath: '/compras/$pedidoId'
+      preLoaderRoute: typeof AuthenticatedComprasPedidoIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/financeiro/': {
       id: '/_authenticated/financeiro/'
       path: '/financeiro'
@@ -1261,6 +1301,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCisNovaRoute: typeof AuthenticatedCisNovaRoute
   AuthenticatedComercialVendaIdRoute: typeof AuthenticatedComercialVendaIdRoute
   AuthenticatedComercialHistoricoRoute: typeof AuthenticatedComercialHistoricoRoute
+  AuthenticatedComprasPedidoIdRoute: typeof AuthenticatedComprasPedidoIdRoute
   AuthenticatedLiberacoesLiberacaoIdRoute: typeof AuthenticatedLiberacoesLiberacaoIdRoute
   AuthenticatedLiberacoesNovaRoute: typeof AuthenticatedLiberacoesNovaRoute
   AuthenticatedMidiaOohPontoIdRoute: typeof AuthenticatedMidiaOohPontoIdRoute
@@ -1280,6 +1321,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChecklistsIndexRoute: typeof AuthenticatedChecklistsIndexRoute
   AuthenticatedCisIndexRoute: typeof AuthenticatedCisIndexRoute
   AuthenticatedComercialIndexRoute: typeof AuthenticatedComercialIndexRoute
+  AuthenticatedComprasIndexRoute: typeof AuthenticatedComprasIndexRoute
   AuthenticatedFinanceiroIndexRoute: typeof AuthenticatedFinanceiroIndexRoute
   AuthenticatedLiberacoesIndexRoute: typeof AuthenticatedLiberacoesIndexRoute
   AuthenticatedMidiaOohIndexRoute: typeof AuthenticatedMidiaOohIndexRoute
@@ -1312,6 +1354,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCisNovaRoute: AuthenticatedCisNovaRoute,
   AuthenticatedComercialVendaIdRoute: AuthenticatedComercialVendaIdRoute,
   AuthenticatedComercialHistoricoRoute: AuthenticatedComercialHistoricoRoute,
+  AuthenticatedComprasPedidoIdRoute: AuthenticatedComprasPedidoIdRoute,
   AuthenticatedLiberacoesLiberacaoIdRoute:
     AuthenticatedLiberacoesLiberacaoIdRoute,
   AuthenticatedLiberacoesNovaRoute: AuthenticatedLiberacoesNovaRoute,
@@ -1336,6 +1379,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChecklistsIndexRoute: AuthenticatedChecklistsIndexRoute,
   AuthenticatedCisIndexRoute: AuthenticatedCisIndexRoute,
   AuthenticatedComercialIndexRoute: AuthenticatedComercialIndexRoute,
+  AuthenticatedComprasIndexRoute: AuthenticatedComprasIndexRoute,
   AuthenticatedFinanceiroIndexRoute: AuthenticatedFinanceiroIndexRoute,
   AuthenticatedLiberacoesIndexRoute: AuthenticatedLiberacoesIndexRoute,
   AuthenticatedMidiaOohIndexRoute: AuthenticatedMidiaOohIndexRoute,

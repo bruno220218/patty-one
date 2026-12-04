@@ -4,6 +4,8 @@
  * JSON the sector's skill reads, with `premissas` saying what is inferred or not recorded.
  * Pure functions (loading in cloud-skill-setores.ts), tested in skill-setores.test.ts.
  */
+import { PEDIDO_EM_ABERTO, type SugestaoCompra } from "./compras-rules";
+import type { PedidoCompra } from "./cloud-compras";
 import { diasEntre } from "./skill-comercial";
 import { rotuloOrcamento, type SituacaoOrcamento } from "./orcamento-rules";
 import type { MaterialItem, PrevisaoEstoque, ProdutoEstoque } from "./cloud-estoque";
@@ -30,6 +32,9 @@ export interface DadosSkillCompras {
   previsao: PrevisaoEstoque[];
   /** Material lists of approved, open services (estoque.v_demanda). */
   demanda: MaterialItem[];
+  /** Compras (0059): what to buy and until when, and the open purchase orders. Absent before it. */
+  sugestoes?: SugestaoCompra[] | null;
+  pedidos?: PedidoCompra[] | null;
 }
 
 export function montarEntradaSkillCompras(d: DadosSkillCompras) {
@@ -83,6 +88,52 @@ export function montarEntradaSkillCompras(d: DadosSkillCompras) {
     data_referencia: d.hoje,
     itens_abaixo_do_minimo: corta(abaixo),
     faltas_para_servicos: corta(faltas),
+    ...(d.sugestoes
+      ? {
+          comprar: corta(
+            d.sugestoes.map((s) => ({
+              codigo: s.codigo,
+              produto: s.nome,
+              unidade: s.unidade,
+              comprar: s.comprar,
+              a_caminho: s.aCaminho,
+              chega_em: s.chegaEm,
+              ja_pedido_pela_equipe: s.solicitado,
+              ordens: s.ordens.map((o) => ({
+                os: o.numero,
+                data_prevista: o.dataPrevista,
+                falta: o.falta,
+              })),
+              precisa_em: s.precisaEm,
+              fornecedor: s.fornecedor,
+              lead_time_dias: s.prazoDias,
+              lead_time_origem: s.prazoAprendido ? "media_dos_recebimentos" : "padrao_7_dias",
+              compre_ate: s.compreAte,
+              urgencia: s.urgencia.toUpperCase(),
+            })),
+          ),
+        }
+      : {}),
+    ...(d.pedidos
+      ? {
+          pedidos_de_compra_abertos: corta(
+            d.pedidos
+              .filter((x) => PEDIDO_EM_ABERTO.includes(x.status))
+              .map((x) => ({
+                numero: x.numero,
+                fornecedor: x.fornecedor,
+                situacao: x.status,
+                entrega_combinada: x.dataPrometida,
+                atrasado:
+                  !!x.dataPrometida &&
+                  x.dataPrometida < d.hoje &&
+                  (x.status === "Enviado" || x.status === "Recebido parcial"),
+                itens: x.itens,
+                itens_faltando_chegar: x.itensPendentes,
+              })),
+          ),
+        }
+      : {}),
     totais: {
       produtos_ativos: ativos.length,
       abaixo_do_minimo: abaixo.length,
@@ -92,8 +143,15 @@ export function montarEntradaSkillCompras(d: DadosSkillCompras) {
     premissas: [
       "saldo = soma dos movimentos do estoque (entradas, baixas, devoluções, perdas e ajustes).",
       "faltas_para_servicos: o que as listas de material de pedidos abertos e propostas aprovadas ainda vão consumir (descontado o que já foi baixado) e o saldo não cobre.",
-      "Prazo de entrega do fornecedor (lead time) não é registrado: a data limite de compra não dá para calcular; diga isso em vez de supor.",
-      "Pedidos de compra e recebimentos não são registrados no sistema: não há como saber se uma falta já foi comprada.",
+      ...(d.sugestoes
+        ? [
+            "comprar: falta das ordens (o saldo vai primeiro para quem entrega antes) e do estoque mínimo, menos o que já tem pedido de compra aprovado (a_caminho). compre_ate = data da ordem mais próxima − lead time do fornecedor (média dos recebimentos; sem histórico, 7 dias). Use esses números; não recalcule.",
+            "Todo pedido de compra é aprovado pela Gestão/Direção antes de ir ao fornecedor; o recebimento é pela nota (XML) e cria a conta a pagar.",
+          ]
+        : [
+            "Prazo de entrega do fornecedor (lead time) não é registrado: a data limite de compra não dá para calcular; diga isso em vez de supor.",
+            "Pedidos de compra e recebimentos não são registrados no sistema: não há como saber se uma falta já foi comprada.",
+          ]),
       "Itens sem estoque mínimo definido não entram em itens_abaixo_do_minimo.",
     ],
   };

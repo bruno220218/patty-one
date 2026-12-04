@@ -1,7 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { NotaNfe } from "./nfe-xml";
-import { categoriaPadrao, faltasPorOrdem, type FaltaDaOrdem } from "./estoque-rules";
+import {
+  categoriaPadrao,
+  faltasPorOrdem,
+  type CompraACaminho,
+  type FaltaDaOrdem,
+} from "./estoque-rules";
 import type {
   CampoAlteracao,
   CategoriaEstoque,
@@ -459,6 +464,40 @@ const previsaoDaLinha = (r: PrevisaoRow): PrevisaoEstoque => ({
 /** True when the 0048 views aren't there yet (older database): the screens then hide the list. */
 const listaAusente = (error: { code?: string; message?: string }) => estoqueAusente(error);
 
+/** The _nota JSON of importar_nota (0047) and receber_pedido_compra (0059). */
+export function notaParaRpc(
+  nota: NotaNfe,
+  fornecedorId: string | null,
+  itens: ItemImportacao[],
+): Record<string, unknown> {
+  return {
+    chave: nota.chave,
+    numero: nota.numero,
+    serie: nota.serie,
+    emissao: nota.emissao,
+    cnpj: nota.cnpj,
+    fornecedor_nome: nota.fornecedorNome,
+    fornecedor_id: fornecedorId,
+    valor_total: nota.valorTotal,
+    itens: nota.itens.map((item, i) => {
+      const d = itens[i];
+      if (!d || d.acao === "ignorar") return { nome: item.nome, ignorar: true };
+      return {
+        codigo: item.codigo,
+        nome: item.nome,
+        quantidade: item.quantidade,
+        valor_unitario: item.valorUnitario,
+        lote: d.lote,
+        fator: d.fator,
+        lembrar: d.lembrar,
+        ...(d.acao === "novo"
+          ? { novo: { setor: d.novoSetor, nome: d.novoNome, unidade: d.novaUnidade } }
+          : { produto_id: d.produtoId }),
+      };
+    }),
+  };
+}
+
 export const estoqueRepository = {
   /** Null when the estoque schema isn't available yet (migration or Data API setting missing). */
   async produtos(): Promise<ProdutoEstoque[] | null> {
@@ -628,32 +667,7 @@ export const estoqueRepository = {
     itens: ItemImportacao[],
   ): Promise<string> {
     const { data, error } = await db.rpc("importar_nota", {
-      _nota: {
-        chave: nota.chave,
-        numero: nota.numero,
-        serie: nota.serie,
-        emissao: nota.emissao,
-        cnpj: nota.cnpj,
-        fornecedor_nome: nota.fornecedorNome,
-        fornecedor_id: fornecedorId,
-        valor_total: nota.valorTotal,
-        itens: nota.itens.map((item, i) => {
-          const d = itens[i];
-          if (!d || d.acao === "ignorar") return { nome: item.nome, ignorar: true };
-          return {
-            codigo: item.codigo,
-            nome: item.nome,
-            quantidade: item.quantidade,
-            valor_unitario: item.valorUnitario,
-            lote: d.lote,
-            fator: d.fator,
-            lembrar: d.lembrar,
-            ...(d.acao === "novo"
-              ? { novo: { setor: d.novoSetor, nome: d.novoNome, unidade: d.novaUnidade } }
-              : { produto_id: d.produtoId }),
-          };
-        }),
-      },
+      _nota: notaParaRpc(nota, fornecedorId, itens),
     });
     if (error) {
       if (error.code === "23505") throw new Error("Esta nota já foi importada.");
@@ -756,7 +770,11 @@ export const estoqueRepository = {
    * (faltasPorOrdem). Ordens without a shortage aren't in the map.
    */
   async faltasPorOrdem(): Promise<Map<string, FaltaDaOrdem[]>> {
-    const [demanda, previsao] = await Promise.all([this.demanda(), this.previsao()]);
+    const [demanda, previsao, aCaminho] = await Promise.all([
+      this.demanda(),
+      this.previsao(),
+      this.comprasACaminho(),
+    ]);
     if (!demanda.length || !previsao) return new Map();
     const ordemIds = [...new Set(demanda.map((m) => m.ordemId).filter((x): x is string => !!x))];
     const datas = new Map<string, string | null>();
@@ -783,6 +801,21 @@ export const estoqueRepository = {
         dataPrevista: m.ordemId ? (datas.get(m.ordemId) ?? null) : null,
       })),
       new Map(previsao.map((p) => [p.id, p.saldo])),
+      aCaminho,
+    );
+  },
+
+  /** Bought and not received yet, per product (0059). Empty before the migration. */
+  async comprasACaminho(): Promise<Map<string, CompraACaminho>> {
+    const { data, error } = await db.from("v_compras_a_caminho").select("*");
+    if (error) {
+      if (estoqueAusente(error)) return new Map();
+      throw erro(error);
+    }
+    return new Map(
+      ((data ?? []) as { produto_id: string; quantidade: number; chega_em: string | null }[]).map(
+        (r) => [r.produto_id, { quantidade: Number(r.quantidade), chegaEm: r.chega_em }],
+      ),
     );
   },
 

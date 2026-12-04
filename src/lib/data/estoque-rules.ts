@@ -373,19 +373,39 @@ export interface FaltaDaOrdem {
   pendente: number;
   /** The part the balance doesn't cover after the services due earlier. */
   falta: number;
+  /** Part of the falta already bought and not received yet (Compras, 0059). */
+  aCaminho: number;
+  /** Earliest promised date of those purchases (null: no date or nothing bought). */
+  chegaEm: string | null;
+  /** Due date and number of the ordem (to sort and to show). */
+  dataPrevista: string | null;
+  ordemNumero: number | null;
+}
+
+/** What was bought and hasn't arrived yet, per product (view estoque.v_compras_a_caminho). */
+export interface CompraACaminho {
+  quantidade: number;
+  chegaEm: string | null;
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Part of a shortage nobody bought yet. */
+export const faltaSemCompra = (f: Pick<FaltaDaOrdem, "falta" | "aCaminho">) =>
+  r3(Math.max(0, f.falta - f.aCaminho));
 
 /**
  * Splits each product's balance among the services that need it, first come first served by due
  * date: ordens with a date (earliest first), then ordens without one, then approved propostas and
  * pedidos without an ordem; ties by ordem/venda number. Returns, per ordem, the products the
- * balance doesn't cover. A negative balance counts as zero.
+ * balance doesn't cover. A negative balance counts as zero. Purchases on the way (aCaminho) then
+ * cover the shortages in the same order: the falta stays, with the part already bought.
  */
+
 export function faltasPorOrdem(
   necessidades: readonly NecessidadeMaterial[],
   saldoPorProduto: ReadonlyMap<string, number>,
+  aCaminhoPorProduto: ReadonlyMap<string, CompraACaminho> = new Map(),
 ): Map<string, FaltaDaOrdem[]> {
   const grupo = (n: NecessidadeMaterial) => (n.ordemId ? (n.dataPrevista ? 0 : 1) : 2);
   const ordenadas = [...necessidades]
@@ -398,13 +418,20 @@ export function faltasPorOrdem(
         (a.vendaNumero ?? Infinity) - (b.vendaNumero ?? Infinity),
     );
   const restante = new Map<string, number>();
+  const comprado = new Map<string, number>();
   const resultado = new Map<string, FaltaDaOrdem[]>();
   for (const n of ordenadas) {
     const tem = restante.get(n.produtoId) ?? Math.max(0, saldoPorProduto.get(n.produtoId) ?? 0);
     const usa = Math.min(tem, n.pendente);
     restante.set(n.produtoId, tem - usa);
     const falta = r3(n.pendente - usa);
-    if (falta <= 0 || !n.ordemId) continue;
+    if (falta <= 0) continue;
+    // Purchases on the way cover the shortages in the same order as the balance.
+    const caminho = aCaminhoPorProduto.get(n.produtoId);
+    const temComprado = comprado.get(n.produtoId) ?? Math.max(0, caminho?.quantidade ?? 0);
+    const cobre = Math.min(temComprado, falta);
+    comprado.set(n.produtoId, temComprado - cobre);
+    if (!n.ordemId) continue;
     resultado.set(n.ordemId, [
       ...(resultado.get(n.ordemId) ?? []),
       {
@@ -414,6 +441,10 @@ export function faltasPorOrdem(
         unidade: n.unidade,
         pendente: r3(n.pendente),
         falta,
+        aCaminho: r3(cobre),
+        chegaEm: cobre > 0 ? (caminho?.chegaEm ?? null) : null,
+        dataPrevista: n.dataPrevista,
+        ordemNumero: n.ordemNumero,
       },
     ]);
   }

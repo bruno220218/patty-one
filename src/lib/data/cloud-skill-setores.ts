@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { dbError } from "./db-errors";
 import { estoqueRepository } from "./cloud-estoque";
+import { comprasRepository } from "./cloud-compras";
 import { orcamentosPERepository } from "./cloud-orcamentos-pe";
 import { briefingRepository } from "./cloud-briefings";
 import { ciRepository } from "./cloud-cis";
@@ -26,13 +27,15 @@ const numOuNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 
 export const skillSetoresRepository = {
   async compras(hoje: string) {
-    const [produtos, previsao, demanda] = await Promise.all([
+    const [produtos, previsao, demanda, sugestoes, pedidos] = await Promise.all([
       estoqueRepository.produtos(),
       estoqueRepository.previsao(),
       estoqueRepository.demanda(),
+      comprasRepository.sugestoes(hoje).catch(() => null),
+      comprasRepository.pedidos().catch(() => null),
     ]);
     if (!produtos || !previsao) return null;
-    return montarEntradaSkillCompras({ hoje, produtos, previsao, demanda });
+    return montarEntradaSkillCompras({ hoje, produtos, previsao, demanda, sugestoes, pedidos });
   },
 
   async orcamentos(hoje: string) {

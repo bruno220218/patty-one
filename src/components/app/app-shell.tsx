@@ -103,7 +103,8 @@ type NavTo =
   | "/financeiro"
   | "/dashboard"
   | "/orquestrador"
-  | "/estoque";
+  | "/estoque"
+  | "/compras";
 
 type NavItem = {
   id: string;
@@ -404,9 +405,28 @@ const SETORES: Setor[] = [
   },
   {
     // Estoque (0046): the almoxarife moves stock; production and projects look up balances.
-    titulo: "Estoque",
-    funcoes: ["estoque", "direcao", "pcp", "producao", "projetos_especiais", "financeiro"],
-    subs: [{ itens: [{ id: "estoque", label: "Estoque", icon: Boxes, to: "/estoque" }] }],
+    // Compras (0059): anyone asks for material; the Estoque buys.
+    titulo: "Estoque e Compras",
+    funcoes: [
+      "estoque",
+      "direcao",
+      "pcp",
+      "producao",
+      "projetos_especiais",
+      "financeiro",
+      "montagem",
+      "criacao",
+      "comercial",
+      "checking",
+    ],
+    subs: [
+      {
+        itens: [
+          { id: "estoque", label: "Estoque", icon: Boxes, to: "/estoque" },
+          { id: "compras", label: "Compras", icon: ShoppingCart, to: "/compras" },
+        ],
+      },
+    ],
   },
   {
     titulo: "Financeiro",
