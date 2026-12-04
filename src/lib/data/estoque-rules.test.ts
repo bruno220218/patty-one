@@ -17,6 +17,8 @@ import {
   sinalMovimento,
   umMesAntes,
   variacaoPreco,
+  faltasPorOrdem,
+  type NecessidadeMaterial,
 } from "./estoque-rules";
 import { diasEntre } from "./paineis-rules";
 
@@ -225,5 +227,54 @@ describe("categoria (0055)", () => {
     expect(nomeCategoria("ferramenta_epi")).toBe("Ferramentas/EPI");
     expect(formatValorAlteracao("categoria", "materia_prima")).toBe("Matéria-prima");
     expect(formatValorAlteracao("categoria", null)).toBe("—");
+  });
+});
+
+describe("falta de material por ordem", () => {
+  const nec = (p: Partial<NecessidadeMaterial>): NecessidadeMaterial => ({
+    ordemId: null,
+    ordemNumero: null,
+    vendaNumero: null,
+    produtoId: "acm",
+    codigo: "05.0001",
+    produto: "ACM",
+    unidade: "chapa",
+    pendente: 0,
+    dataPrevista: null,
+    ...p,
+  });
+  it("quem entrega primeiro usa o saldo primeiro", () => {
+    const f = faltasPorOrdem(
+      [
+        nec({ ordemId: "tarde", ordemNumero: 2, pendente: 4, dataPrevista: "2026-12-20" }),
+        nec({ ordemId: "cedo", ordemNumero: 3, pendente: 3, dataPrevista: "2026-12-10" }),
+        nec({ ordemId: "semData", ordemNumero: 1, pendente: 1 }),
+        nec({ vendaNumero: 9, pendente: 5 }),
+      ],
+      new Map([["acm", 5]]),
+    );
+    expect(f.get("cedo")).toBeUndefined();
+    expect(f.get("tarde")?.[0]).toMatchObject({ pendente: 4, falta: 2 });
+    expect(f.get("semData")?.[0]).toMatchObject({ falta: 1 });
+    expect([...f.keys()].sort()).toEqual(["semData", "tarde"]);
+  });
+  it("saldo negativo conta como zero e cada produto tem seu saldo", () => {
+    const f = faltasPorOrdem(
+      [
+        nec({ ordemId: "o", pendente: 2, dataPrevista: "2026-12-10" }),
+        nec({
+          ordemId: "o",
+          produtoId: "fita",
+          codigo: "06.0001",
+          pendente: 1,
+          dataPrevista: "2026-12-10",
+        }),
+      ],
+      new Map([
+        ["acm", -3],
+        ["fita", 1],
+      ]),
+    );
+    expect(f.get("o")).toEqual([expect.objectContaining({ produtoId: "acm", falta: 2 })]);
   });
 });

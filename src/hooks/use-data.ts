@@ -449,6 +449,14 @@ export const usePrevisaoEstoque = (enabled = true) =>
     enabled,
   });
 
+/** Per open ordem, the materials the stock doesn't cover (balance split by due date). */
+export const useFaltasMaterial = (enabled = true) =>
+  useQuery({
+    queryKey: ["estoque", "faltas-por-ordem"],
+    queryFn: () => estoqueRepository.faltasPorOrdem(),
+    enabled,
+  });
+
 // ---------- Composição do orçamento (0050) ----------
 export const useOrcamentoConfig = () =>
   useQuery({ queryKey: ["orcamento", "config"], queryFn: () => orcamentoRepository.config() });

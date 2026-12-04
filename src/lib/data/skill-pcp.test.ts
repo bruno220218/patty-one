@@ -138,6 +138,23 @@ describe("skill PCP: entrada", () => {
     });
   });
 
+  it("falta no estoque: a ordem e as etapas abertas ficam sem material", () => {
+    const r = montarEntradaSkillPcp(
+      dados([
+        ordem({
+          materiaisFaltando: [{ codigo: "05.0001", produto: "ACM", unidade: "chapa", falta: 2 }],
+        }),
+      ]),
+    );
+    const os = r.carteira_ordens[0]!;
+    expect(os.material_ok).toBe(false);
+    expect(os.materiais_faltando).toEqual([
+      { codigo: "05.0001", produto: "ACM", unidade: "chapa", falta: 2 },
+    ]);
+    expect(os.etapas.map((e) => e.material_ok)).toEqual([true, false, false]);
+    expect(montarEntradaSkillPcp(dados([ordem()])).carteira_ordens[0]!.material_ok).toBe(true);
+  });
+
   it("apontamentos de hoje: uma linha por pessoa, com o progresso antes e depois", () => {
     const r = montarEntradaSkillPcp(dados([ordem()]));
     expect(r.apontamentos_hoje).toHaveLength(2);

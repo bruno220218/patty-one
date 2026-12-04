@@ -15,6 +15,7 @@ import {
 } from "./producao-rules";
 import { hojeISO, type TipoAgendamento } from "./planejamento-rules";
 import { nomesDosSetores, setoresRepository } from "./cloud-setores";
+import { estoqueRepository } from "./cloud-estoque";
 import {
   inicioDoDia,
   montarEntradaSkillPcp,
@@ -1095,7 +1096,7 @@ export const operacaoRepository = {
     const inicio = inicioDoDia(dataReferencia);
     const inicioISO = new Date(inicio).toISOString();
     const fimISO = new Date(inicio + 86_400_000).toISOString();
-    const [recursos, setores, ativas, doDia, amostras, historico] = await Promise.all([
+    const [recursos, setores, ativas, doDia, amostras, historico, faltas] = await Promise.all([
       carregarRecursos(),
       setoresRepository.list(),
       rows(db.from("ordens_producao").select("id").in("status", ["Aguardando", "Em andamento"])),
@@ -1108,6 +1109,8 @@ export const operacaoRepository = {
       ),
       carregarAmostrasTempo(),
       rows(db.rpc("horas_colaborador_etapa", { dias: 180 })),
+      // Without the estoque (or permission), no shortage info: material_ok follows the pauses only.
+      estoqueRepository.faltasPorOrdem().catch(() => new Map()),
     ]);
     const ids = [
       ...new Set([...ativas.map((r) => txt(r["id"])), ...doDia.map((r) => txt(r["ordem_id"]))]),
@@ -1146,6 +1149,7 @@ export const operacaoRepository = {
         servicoNome: o.servicoNome,
         descricao: o.descricao,
         dataPrevista: o.dataPrevista,
+        materiaisFaltando: faltas.get(o.id) ?? [],
         etapas: montarEtapas(
           etapas.filter((e) => e["ordem_id"] === o.id),
           apontamentos.filter((a) => a["ordem_id"] === o.id),

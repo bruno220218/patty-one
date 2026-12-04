@@ -348,3 +348,74 @@ export function precosDesatualizados<
       .sort((a, b) => a.codigo.localeCompare(b.codigo)),
   };
 }
+
+// ---------- Falta de material por ordem (estoque → PCP) ----------
+/** One open need of a product (a row of estoque.v_demanda) with the date its service is due. */
+export interface NecessidadeMaterial {
+  ordemId: string | null;
+  ordemNumero: number | null;
+  vendaNumero: number | null;
+  produtoId: string;
+  codigo: string;
+  produto: string;
+  unidade: string;
+  pendente: number;
+  /** Due date of the ordem (null: no date, or no ordem yet). */
+  dataPrevista: string | null;
+}
+
+export interface FaltaDaOrdem {
+  produtoId: string;
+  codigo: string;
+  produto: string;
+  unidade: string;
+  /** What this ordem still needs of the product. */
+  pendente: number;
+  /** The part the balance doesn't cover after the services due earlier. */
+  falta: number;
+}
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Splits each product's balance among the services that need it, first come first served by due
+ * date: ordens with a date (earliest first), then ordens without one, then approved propostas and
+ * pedidos without an ordem; ties by ordem/venda number. Returns, per ordem, the products the
+ * balance doesn't cover. A negative balance counts as zero.
+ */
+export function faltasPorOrdem(
+  necessidades: readonly NecessidadeMaterial[],
+  saldoPorProduto: ReadonlyMap<string, number>,
+): Map<string, FaltaDaOrdem[]> {
+  const grupo = (n: NecessidadeMaterial) => (n.ordemId ? (n.dataPrevista ? 0 : 1) : 2);
+  const ordenadas = [...necessidades]
+    .filter((n) => n.pendente > 0)
+    .sort(
+      (a, b) =>
+        grupo(a) - grupo(b) ||
+        (a.dataPrevista ?? "").localeCompare(b.dataPrevista ?? "") ||
+        (a.ordemNumero ?? Infinity) - (b.ordemNumero ?? Infinity) ||
+        (a.vendaNumero ?? Infinity) - (b.vendaNumero ?? Infinity),
+    );
+  const restante = new Map<string, number>();
+  const resultado = new Map<string, FaltaDaOrdem[]>();
+  for (const n of ordenadas) {
+    const tem = restante.get(n.produtoId) ?? Math.max(0, saldoPorProduto.get(n.produtoId) ?? 0);
+    const usa = Math.min(tem, n.pendente);
+    restante.set(n.produtoId, tem - usa);
+    const falta = r3(n.pendente - usa);
+    if (falta <= 0 || !n.ordemId) continue;
+    resultado.set(n.ordemId, [
+      ...(resultado.get(n.ordemId) ?? []),
+      {
+        produtoId: n.produtoId,
+        codigo: n.codigo,
+        produto: n.produto,
+        unidade: n.unidade,
+        pendente: r3(n.pendente),
+        falta,
+      },
+    ]);
+  }
+  return resultado;
+}

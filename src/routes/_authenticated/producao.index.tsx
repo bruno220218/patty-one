@@ -22,11 +22,12 @@ import { EmptyState } from "@/components/app/empty-state";
 import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { Kpi, OrdemStatusBadge, TOM, selectClass } from "@/components/app/operacao-ui";
 import { SkillPcpButton } from "@/components/app/skill-pcp-dialog";
-import { useCurrentUser, useOrdens } from "@/hooks/use-data";
+import { useCurrentUser, useFaltasMaterial, useOrdens } from "@/hooks/use-data";
 import {
   alertaPrazo,
   canGerirOperacao,
   dataBR,
+  formatQtd,
   progressoOrdem,
   STATUS_ORDEM,
   textoAlertaPrazo,
@@ -57,6 +58,8 @@ function OrdensPage() {
   const navigate = Route.useNavigate();
   const { data: me } = useCurrentUser();
   const { data, isPending, error } = useOrdens(filtros);
+  // Materials the stock doesn't cover, per ordem (balance split by due date).
+  const faltas = useFaltasMaterial().data;
   const podeGerir = canGerirOperacao(me);
   const hoje = new Date().toISOString().slice(0, 10);
 
@@ -170,6 +173,7 @@ function OrdensPage() {
                       <div className="flex items-center gap-2 text-sm font-semibold">
                         <span>Ordem nº {o.numero}</span>
                         <Badge variant="outline">{o.tipo}</Badge>
+                        {faltas?.has(o.id) && <Badge variant="destructive">Falta material</Badge>}
                       </div>
                       <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
                     </div>
@@ -286,6 +290,18 @@ function OrdensPage() {
                         {o.prioridade === "Urgente" && (
                           <Badge variant="destructive" className="ml-2">
                             Urgente
+                          </Badge>
+                        )}
+                        {faltas?.has(o.id) && (
+                          <Badge
+                            variant="outline"
+                            className="ml-2 border-destructive/50 text-destructive"
+                            title={faltas
+                              .get(o.id)!
+                              .map((f) => `${f.produto}: faltam ${formatQtd(f.falta)} ${f.unidade}`)
+                              .join(" · ")}
+                          >
+                            Falta material
                           </Badge>
                         )}
                       </td>

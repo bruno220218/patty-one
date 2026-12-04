@@ -8,6 +8,7 @@ import {
   useCustosDaVenda,
   useCustosOrcamento,
   useDataAction,
+  useFaltasMaterial,
   useMateriaisDaOrdem,
   useMateriaisDaVenda,
   useOrcamentoConfig,
@@ -182,6 +183,7 @@ export function ListaMaterialVenda({
 export function MaterialDaOrdem({ ordemId }: { ordemId: string }) {
   const materiais = useMateriaisDaOrdem(ordemId);
   const produtos = useProdutosEstoque();
+  const faltas = useFaltasMaterial().data?.get(ordemId) ?? [];
   if (!materiais.data?.length) return null;
   return (
     <section className="space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
@@ -195,7 +197,18 @@ export function MaterialDaOrdem({ ordemId }: { ordemId: string }) {
           aparece aqui.
         </p>
       </div>
-      <TabelaMaterial linhas={materiais.data} produtos={produtos.data ?? []} baixas />
+      {faltas.length > 0 && (
+        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          Falta material para esta ordem: {faltas.map((f) => f.produto).join(", ")}. O saldo vai
+          primeiro para os serviços que entregam antes.
+        </p>
+      )}
+      <TabelaMaterial
+        linhas={materiais.data}
+        produtos={produtos.data ?? []}
+        baixas
+        faltas={new Map(faltas.map((f) => [f.produtoId, f.falta]))}
+      />
     </section>
   );
 }
@@ -223,10 +236,13 @@ function TabelaMaterial({
   linhas,
   produtos,
   baixas,
+  faltas,
 }: {
   linhas: MaterialItem[];
   produtos: ProdutoEstoque[];
   baixas: boolean;
+  /** Ordem view: what the balance doesn't cover for this ordem, per product. */
+  faltas?: Map<string, number>;
 }) {
   const saldo = (id: string) => produtos.find((p) => p.id === id)?.quantidade ?? null;
   return (
@@ -240,6 +256,7 @@ function TabelaMaterial({
             {baixas && <th className="p-2 text-right font-medium">Baixado</th>}
             {baixas && <th className="p-2 text-right font-medium">Falta tirar</th>}
             <th className="p-2 text-right font-medium">Em estoque</th>
+            {faltas && <th className="p-2 text-right font-medium">Falta comprar</th>}
           </tr>
         </thead>
         <tbody>
@@ -271,6 +288,16 @@ function TabelaMaterial({
                 >
                   {s === null ? "—" : formatQtd(s)}
                 </td>
+                {faltas && (
+                  <td
+                    className={cn(
+                      "p-2 text-right tabular-nums",
+                      faltas.get(m.produtoId) && "font-semibold text-destructive",
+                    )}
+                  >
+                    {faltas.get(m.produtoId) ? formatQtd(faltas.get(m.produtoId)!) : "—"}
+                  </td>
+                )}
               </tr>
             );
           })}

@@ -54,6 +54,8 @@ export interface OrdemSkill {
   descricao: string;
   dataPrevista: string | null;
   etapas: EtapaSkill[];
+  /** Materials the stock doesn't cover for this ordem (estoque, balance split by due date). */
+  materiaisFaltando?: { codigo: string; produto: string; unidade: string; falta: number }[];
 }
 
 export interface DadosSkillPcp {
@@ -245,6 +247,17 @@ export function montarEntradaSkillPcp(d: DadosSkillPcp) {
       prioridade: o.prioridade.toLocaleLowerCase("pt-BR"),
       complexidade: o.complexidade.toLocaleLowerCase("pt-BR"),
       situacao: o.status.toLocaleLowerCase("pt-BR"),
+      material_ok: !o.materiaisFaltando?.length,
+      ...(o.materiaisFaltando?.length
+        ? {
+            materiais_faltando: o.materiaisFaltando.map((m) => ({
+              codigo: m.codigo,
+              produto: m.produto,
+              unidade: m.unidade,
+              falta: m.falta,
+            })),
+          }
+        : {}),
       etapas: [...o.etapas]
         .sort((a, b) => a.ordem - b.ordem)
         .map((e) => {
@@ -269,7 +282,9 @@ export function montarEntradaSkillPcp(d: DadosSkillPcp) {
             estimativa: e.estimativa
               ? { amostras: e.estimativa.amostras, base: e.estimativa.base as BaseEstimativa }
               : null,
-            material_ok: !(situacao === "Pausada" && faltaMaterial(motivo)),
+            material_ok:
+              !(situacao === "Pausada" && faltaMaterial(motivo)) &&
+              (e.concluido || !o.materiaisFaltando?.length),
             clima_dependente: dependeDoClima(e.nome),
             ...(motivo ? { motivo_pausa: motivo } : {}),
           };
@@ -326,7 +341,7 @@ export function montarEntradaSkillPcp(d: DadosSkillPcp) {
       "ausente ainda não é registrado no sistema: confirme as faltas antes de programar.",
       `especialidades = etapas em que a pessoa trabalhou pelo menos ${MIN_HORAS_ESPECIALIDADE} h nos últimos 180 dias, da mais trabalhada para a menos.`,
       "apontamentos_hoje deixa de fora trechos de menos de 1 minuto por pessoa.",
-      "material_ok = false quando a etapa está pausada por falta de material; clima_dependente = etapa de instalação/externa/colagem.",
+      "material_ok da ordem = false quando o estoque não cobre algum material da lista dela (materiais_faltando): o saldo de cada material vai primeiro para as ordens que entregam antes. material_ok da etapa = false também quando ela está pausada por falta de material. clima_dependente = etapa de instalação/externa/colagem.",
       "setor da etapa deduzido pelo nome; null quando não bate com nenhum setor cadastrado.",
     ],
     equipe_disponivel: equipe,

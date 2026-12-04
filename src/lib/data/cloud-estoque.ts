@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { NotaNfe } from "./nfe-xml";
-import { categoriaPadrao } from "./estoque-rules";
+import { categoriaPadrao, faltasPorOrdem, type FaltaDaOrdem } from "./estoque-rules";
 import type {
   CampoAlteracao,
   CategoriaEstoque,
@@ -749,6 +749,41 @@ export const estoqueRepository = {
       throw erro(error);
     }
     return ((data ?? []) as MaterialRow[]).map(materialDaLinha);
+  },
+
+  /**
+   * What each open ordem is missing: the balance split among the services by due date
+   * (faltasPorOrdem). Ordens without a shortage aren't in the map.
+   */
+  async faltasPorOrdem(): Promise<Map<string, FaltaDaOrdem[]>> {
+    const [demanda, previsao] = await Promise.all([this.demanda(), this.previsao()]);
+    if (!demanda.length || !previsao) return new Map();
+    const ordemIds = [...new Set(demanda.map((m) => m.ordemId).filter((x): x is string => !!x))];
+    const datas = new Map<string, string | null>();
+    for (let i = 0; i < ordemIds.length; i += 100) {
+      const { data, error } = await pub
+        .from("ordens_producao")
+        .select("id, data_prevista")
+        .in("id", ordemIds.slice(i, i + 100));
+      if (error) throw erro(error);
+      for (const r of (data ?? []) as { id: string; data_prevista: string | null }[]) {
+        datas.set(r.id, r.data_prevista);
+      }
+    }
+    return faltasPorOrdem(
+      demanda.map((m) => ({
+        ordemId: m.ordemId,
+        ordemNumero: m.ordemNumero,
+        vendaNumero: m.vendaNumero,
+        produtoId: m.produtoId,
+        codigo: m.codigo,
+        produto: m.produto,
+        unidade: m.unidade,
+        pendente: m.pendente,
+        dataPrevista: m.ordemId ? (datas.get(m.ordemId) ?? null) : null,
+      })),
+      new Map(previsao.map((p) => [p.id, p.saldo])),
+    );
   },
 
   /** Balance − reserved for every product. Null when 0048 isn't applied yet. */
