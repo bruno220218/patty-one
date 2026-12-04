@@ -13,6 +13,7 @@ import {
   hojeISO,
   midiaRepository,
   PROXIMO_STATUS,
+  rotuloVenda,
   statusDoPonto,
   type PeriodoOficial,
   type StatusOcupacao,
@@ -113,7 +114,7 @@ export function OcupacaoGrid({
       </div>
       <p className="text-xs text-muted-foreground">
         {pode
-          ? "Clique numa bi-semana para alternar: Livre → Reservado → Ocupado → Livre."
+          ? "Clique numa bi-semana para alternar: Livre → Reservado → Ocupado → Livre. Com contorno: veio de uma proposta ou pedido e só muda pela venda."
           : "Só Comercial e Gestão reservam ou ocupam bi-semanas."}
       </p>
       <div className="overflow-x-auto rounded-xl border bg-card">
@@ -172,12 +173,19 @@ export function OcupacaoGrid({
                   const o = mapa.get(chaveOcupacao(p.id, b.numero));
                   const s = statusDoPonto(mapa, p.id, b.numero);
                   const destacada = destacarBissemana === b.numero;
-                  const titulo = `B${b.codigoSige} · ${s}${o?.cliente ? ` · ${o.cliente}` : ""}`;
+                  const daVenda = o?.origem === "venda";
+                  const titulo = [
+                    `B${b.codigoSige} · ${s}${o?.cliente ? ` · ${o.cliente}` : ""}`,
+                    daVenda && `${rotuloVenda(o?.vendaTipo, o?.vendaNumero)}: mude pela venda`,
+                    o?.outras ? `+${o.outras} outra(s) reserva(s)` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <td key={b.numero} className={cn("p-0.5", destacada && "bg-primary/5")}>
                       <button
                         type="button"
-                        disabled={!pode || salvando === chaveOcupacao(p.id, b.numero)}
+                        disabled={!pode || daVenda || salvando === chaveOcupacao(p.id, b.numero)}
                         onClick={() => void alternar(p.id, b.numero)}
                         title={titulo}
                         aria-label={`${p.nome}, bi-semana ${b.codigoSige}: ${s}`}
@@ -185,6 +193,7 @@ export function OcupacaoGrid({
                           "block h-9 w-16 truncate rounded px-1 text-2xs font-medium disabled:cursor-default",
                           COR[s],
                           destacada && "ring-1 ring-primary/40",
+                          daVenda && "ring-1 ring-current/50 ring-inset",
                           salvando === chaveOcupacao(p.id, b.numero) && "opacity-50",
                         )}
                       >

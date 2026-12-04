@@ -193,6 +193,25 @@ function NotificationText({ n }: { n: AppNotification }) {
         </span>
       );
     }
+    case "midia_reserva_vencendo":
+    case "midia_corte":
+      return (
+        <span className="block break-words">
+          {n.tipo === "midia_reserva_vencendo" ? (
+            <>
+              <span className="font-semibold">Reserva de mídia vencendo</span> na proposta nº{" "}
+              {n.refNumero}
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">Corte da colagem</span>: o pedido nº {n.refNumero}{" "}
+              ainda não foi liberado
+            </>
+          )}
+          {n.projectName && ` · ${n.projectName}`}
+          {n.detalhe && <span className="mt-0.5 block text-muted-foreground">{n.detalhe}</span>}
+        </span>
+      );
     case "compra_solicitada":
       return (
         <span className="block break-words">

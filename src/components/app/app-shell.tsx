@@ -48,7 +48,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, useNotifications } from "@/hooks/use-data";
 import { cn } from "@/lib/utils";
-import { FUNCOES, paineisRepository, type CurrentUser } from "@/lib/data";
+import { FUNCOES, midiaRepository, paineisRepository, type CurrentUser } from "@/lib/data";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
@@ -900,7 +900,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // does, in case the job isn't on. Each notice goes out once, so repeating is harmless.
   const isMember = Boolean(me?.isMember);
   useEffect(() => {
-    if (isMember) paineisRepository.gerarAvisos().catch(() => undefined);
+    if (!isMember) return;
+    paineisRepository.gerarAvisos().catch(() => undefined);
+    // Mídia OOH (0060): reservation expiring and colagem cut, same idea.
+    midiaRepository.gerarAvisos().catch(() => undefined);
   }, [isMember]);
 
   // The phone menu closes after picking a page.

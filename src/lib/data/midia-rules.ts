@@ -65,7 +65,104 @@ export type OcupacaoLinha = {
   bissemana: number;
   status: string;
   cliente: string | null;
+  /** 0060: marked by hand or coming from a sale (then it changes only through the sale). */
+  origem?: "manual" | "venda";
+  vendaId?: string | null;
+  vendaTipo?: "proposta" | "pedido" | null;
+  vendaNumero?: number | null;
+  /** Other reservations/occupations in the same cell (e.g. two propostas). */
+  outras?: number;
 };
+
+/** One sale on a registered point (view v_ocupacao_vendas, 0060), one row per bi-week touched. */
+export type OcupacaoVenda = {
+  itemId: string;
+  vendaId: string;
+  vendaTipo: "proposta" | "pedido";
+  vendaNumero: number | null;
+  propostaId: string | null;
+  cliente: string;
+  pontoId: string;
+  ano: number;
+  bissemana: number;
+  inicio: string;
+  fim: string;
+  porBissemana: boolean;
+  status: "Reservado" | "Ocupado";
+};
+
+/** ano*100+número, the way the sale item stores an Outdoor bi-week. */
+export const codigoBissemana = (b: { ano: number; numero: number }) => b.ano * 100 + b.numero;
+
+/** "Pedido nº 12" / "Proposta nº 7". */
+export const rotuloVenda = (
+  tipo: "proposta" | "pedido" | null | undefined,
+  numero: number | null | undefined,
+) => `${tipo === "pedido" ? "Pedido" : "Proposta"} nº ${numero ?? "—"}`;
+
+/**
+ * What other sales and hand marks hold on a point, from the point of view of one sale (its own
+ * proposta/pedido pair doesn't count): per bi-week code, the strongest situation and who holds it.
+ */
+export function ocupacaoParaVenda(
+  vendas: readonly OcupacaoVenda[],
+  manuais: readonly { ano: number; bissemana: number; status: string; cliente: string | null }[],
+  minhas: readonly (string | null | undefined)[],
+): Map<number, { status: "Reservado" | "Ocupado"; quem: string[] }> {
+  const ignorar = new Set(minhas.filter(Boolean));
+  const m = new Map<number, { status: "Reservado" | "Ocupado"; quem: string[] }>();
+  const juntar = (codigo: number, status: "Reservado" | "Ocupado", quem: string) => {
+    const atual = m.get(codigo);
+    m.set(codigo, {
+      status: atual?.status === "Ocupado" || status === "Ocupado" ? "Ocupado" : "Reservado",
+      quem: [...(atual?.quem ?? []), quem],
+    });
+  };
+  for (const v of vendas) {
+    if (ignorar.has(v.vendaId) || (v.propostaId && ignorar.has(v.propostaId))) continue;
+    juntar(
+      v.ano * 100 + v.bissemana,
+      v.status,
+      `${rotuloVenda(v.vendaTipo, v.vendaNumero)} · ${v.cliente}`,
+    );
+  }
+  for (const o of manuais) {
+    if (o.status !== "Reservado" && o.status !== "Ocupado") continue;
+    juntar(
+      o.ano * 100 + o.bissemana,
+      o.status,
+      `Marcado à mão${o.cliente ? ` · ${o.cliente}` : ""}`,
+    );
+  }
+  return m;
+}
+
+/** Sales of other clients whose dates cross [inicio, fim] (Front-light, LED, Empena). */
+export function conflitosPorData(
+  vendas: readonly OcupacaoVenda[],
+  inicio: string,
+  fim: string,
+  minhas: readonly (string | null | undefined)[],
+): { status: "Reservado" | "Ocupado"; quem: string; inicio: string; fim: string }[] {
+  if (!inicio || !fim) return [];
+  const ignorar = new Set(minhas.filter(Boolean));
+  const vistos = new Set<string>();
+  const r: { status: "Reservado" | "Ocupado"; quem: string; inicio: string; fim: string }[] = [];
+  for (const v of vendas) {
+    if (ignorar.has(v.vendaId) || (v.propostaId && ignorar.has(v.propostaId))) continue;
+    if (v.inicio > fim || v.fim < inicio || vistos.has(v.itemId)) continue;
+    vistos.add(v.itemId);
+    r.push({
+      status: v.status,
+      quem: `${rotuloVenda(v.vendaTipo, v.vendaNumero)} · ${v.cliente}`,
+      inicio: v.inicio,
+      fim: v.fim,
+    });
+  }
+  return r.sort((a, b) =>
+    a.status === b.status ? a.inicio.localeCompare(b.inicio) : a.status === "Ocupado" ? -1 : 1,
+  );
+}
 export type MapaOcupacao = Map<string, OcupacaoLinha>;
 
 export const chaveOcupacao = (pontoId: string, bissemana: number) => `${pontoId}:${bissemana}`;

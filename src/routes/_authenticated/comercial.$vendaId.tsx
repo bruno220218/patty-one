@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { MidiaItemVenda } from "@/components/app/midia-item-venda";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -131,6 +132,8 @@ function formDoDoc(tipo: TipoVenda, doc: Venda | undefined): Form {
       categoria: i.categoria,
       descricao: i.descricao,
       ponto: i.ponto ?? "",
+      pontoId: i.pontoId,
+      bissemanas: i.bissemanas,
       periodoInicio: i.periodoInicio ?? "",
       periodoFim: i.periodoFim ?? "",
       quantidade: valorParaCampo(i.quantidade) || "1",
@@ -158,6 +161,11 @@ function Editor({
   const travado = tipo === "proposta" && orcamentoTravado(sitOrcamento);
   const editaItens = podeEditarItensVenda(me, podeVender, tipo, sitOrcamento);
   const itensBloqueados = !editaItens || travado;
+  // This sale and its proposta/pedido pair don't count as occupancy conflicts (0060).
+  const minhas = useMemo(
+    () => [doc?.id, doc?.propostaOrigem?.id, doc?.pedidoGerado?.id],
+    [doc?.id, doc?.propostaOrigem?.id, doc?.pedidoGerado?.id],
+  );
   const [f, setF] = useState<Form>(() => formDoDoc(tipo, doc));
   const [salvando, setSalvando] = useState(false);
   const [gerando, setGerando] = useState(false);
@@ -502,36 +510,13 @@ function Editor({
               )}
             </div>
             {it.categoria === "Mídia OOH" && (
-              <>
-                <Input
-                  aria-label={`Ponto do item ${i + 1}`}
-                  placeholder="Ponto (ex.: Outdoor 9x3 — Av. Brasil, 1200)"
-                  className="md:col-span-6"
-                  value={it.ponto}
-                  disabled={itensBloqueados}
-                  onChange={(e) => setItem(i, { ponto: e.target.value })}
-                />
-                <label className="flex items-center gap-2 text-sm md:col-span-3">
-                  De
-                  <Input
-                    type="date"
-                    aria-label={`Início do período do item ${i + 1}`}
-                    value={it.periodoInicio}
-                    disabled={itensBloqueados}
-                    onChange={(e) => setItem(i, { periodoInicio: e.target.value })}
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-sm md:col-span-3">
-                  até
-                  <Input
-                    type="date"
-                    aria-label={`Fim do período do item ${i + 1}`}
-                    value={it.periodoFim}
-                    disabled={itensBloqueados}
-                    onChange={(e) => setItem(i, { periodoFim: e.target.value })}
-                  />
-                </label>
-              </>
+              <MidiaItemVenda
+                item={it}
+                indice={i}
+                disabled={itensBloqueados}
+                minhas={minhas}
+                onChange={(p) => setItem(i, p)}
+              />
             )}
           </div>
         ))}

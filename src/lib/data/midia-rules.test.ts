@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   alternarStatus,
+  codigoBissemana,
+  conflitosPorData,
+  ocupacaoParaVenda,
   bissemanaAtual,
   bissemanasDoAno,
   canEditarMidia,
@@ -115,4 +118,65 @@ describe("mídia: ponto", () => {
     expect(validarPonto({ ...base, faces: "0" })).toMatch(/Faces/);
     expect(validarPonto({ ...base, estado: "MGS" })).toMatch(/UF/);
   });
+});
+
+describe("ocupação vinda das vendas (0060)", () => {
+  const venda = (
+    p: Partial<import("./midia-rules").OcupacaoVenda> & { vendaId: string },
+  ): import("./midia-rules").OcupacaoVenda => ({
+    itemId: p.vendaId,
+    vendaTipo: "proposta",
+    vendaNumero: 1,
+    propostaId: null,
+    cliente: "Cliente",
+    pontoId: "p",
+    ano: 2027,
+    bissemana: 3,
+    inicio: "2027-01-25",
+    fim: "2027-02-07",
+    porBissemana: true,
+    status: "Reservado",
+    ...p,
+  });
+
+  it("junta reservas e pedidos por bi-semana e ignora a própria venda", () => {
+    const m = ocupacaoParaVenda(
+      [
+        venda({ vendaId: "a", vendaNumero: 7 }),
+        venda({ vendaId: "b", vendaTipo: "pedido", vendaNumero: 2, status: "Ocupado" }),
+        venda({ vendaId: "eu", bissemana: 4 }),
+        venda({ vendaId: "meuPedido", propostaId: "eu", bissemana: 5, status: "Ocupado" }),
+      ],
+      [{ ano: 2027, bissemana: 6, status: "Ocupado", cliente: "Permuta" }],
+      ["eu"],
+    );
+    expect(m.get(202703)).toEqual({
+      status: "Ocupado",
+      quem: ["Proposta nº 7 · Cliente", "Pedido nº 2 · Cliente"],
+    });
+    expect(m.has(202704)).toBe(false);
+    expect(m.has(202705)).toBe(false);
+    expect(m.get(202706)).toEqual({ status: "Ocupado", quem: ["Marcado à mão · Permuta"] });
+  });
+
+  it("conflito por datas só quando os períodos se cruzam", () => {
+    const vs = [
+      venda({
+        vendaId: "x",
+        inicio: "2027-01-10",
+        fim: "2027-01-20",
+        status: "Ocupado",
+        vendaTipo: "pedido",
+      }),
+      venda({ vendaId: "x", itemId: "x", bissemana: 2, inicio: "2027-01-10", fim: "2027-01-20" }),
+      venda({ vendaId: "y", inicio: "2027-02-01", fim: "2027-02-10" }),
+    ];
+    expect(conflitosPorData(vs, "2027-01-15", "2027-01-31", [])).toEqual([
+      { status: "Ocupado", quem: "Pedido nº 1 · Cliente", inicio: "2027-01-10", fim: "2027-01-20" },
+    ]);
+    expect(conflitosPorData(vs, "2027-01-21", "2027-01-31", [])).toEqual([]);
+    expect(conflitosPorData(vs, "", "", [])).toEqual([]);
+  });
+
+  it("código da bi-semana", () => expect(codigoBissemana({ ano: 2026, numero: 25 })).toBe(202625));
 });

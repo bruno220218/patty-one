@@ -4,6 +4,7 @@
  * JSON the sector's skill reads, with `premissas` saying what is inferred or not recorded.
  * Pure functions (loading in cloud-skill-setores.ts), tested in skill-setores.test.ts.
  */
+import { adicionarDias } from "./planejamento-rules";
 import { PEDIDO_EM_ABERTO, type SugestaoCompra } from "./compras-rules";
 import type { PedidoCompra } from "./cloud-compras";
 import { diasEntre } from "./skill-comercial";
@@ -157,6 +158,9 @@ export function montarEntradaSkillCompras(d: DadosSkillCompras) {
   };
 }
 
+/** Colagem liberação cut, days before the bi-week starts (decision of 04/12/2026). */
+export const DIAS_CORTE_COLAGEM = 5;
+
 // ---------- Orçamentos ----------
 export interface DadosSkillOrcamentos {
   hoje: string;
@@ -260,7 +264,12 @@ export function montarEntradaSkillMapeamento(d: DadosSkillMapeamento) {
     for (const p of ativos) {
       const o = marca.get(`${b.ano}-${b.numero}-${p.id}`);
       if (!o || o.status === "Livre") livres.push(p.codigo);
-      else if (o.status === "Reservado") reservados.push({ ponto: p.codigo, cliente: o.cliente });
+      else if (o.status === "Reservado")
+        reservados.push({
+          ponto: p.codigo,
+          cliente: o.cliente,
+          ...(o.origem === "venda" ? { proposta: o.vendaNumero } : {}),
+        });
       else ocupados += 1;
     }
     return {
@@ -270,6 +279,7 @@ export function montarEntradaSkillMapeamento(d: DadosSkillMapeamento) {
       inicio: b.inicio,
       fim: b.fim,
       dias_para_inicio: diasEntre(d.hoje, b.inicio),
+      corte_liberacao: adicionarDias(b.inicio, -DIAS_CORTE_COLAGEM),
       em_andamento: b.inicio <= d.hoje,
       pontos_ativos: ativos.length,
       livres: livres.length,
@@ -314,8 +324,8 @@ export function montarEntradaSkillMapeamento(d: DadosSkillMapeamento) {
     ),
     premissas: [
       "Sem marca na bi-semana = ponto Livre. Reservado = sem confirmação; Ocupado = vendido/confirmado.",
-      "A ocupação é marcada à mão pelo Comercial/Gestão: vender um item de Mídia OOH no pedido não marca o ponto sozinho.",
-      "O corte de liberação (48 h antes do início) é a regra da skill; o sistema não registra o corte.",
+      "Desde 04/12/2026 a venda marca a ocupação: proposta Enviada (dentro da validade) = Reservado, pedido = Ocupado; a marcação à mão continua para o que é de fora do app. Itens antigos com ponto em texto livre não marcam.",
+      `Corte da liberação da colagem = ${DIAS_CORTE_COLAGEM} dias antes do início da bi-semana (corte_liberacao); o app avisa o Comercial 48 h antes do corte quando o pedido ainda não tem liberação.`,
       "Ordem de colagem nasce do item de Mídia OOH do pedido liberado (com ponto e bi-semana quando o texto do item identifica o ponto).",
       "Foto de comprovação da colagem é uma etapa da ordem, sem foto anexada na própria ordem.",
     ],

@@ -5,6 +5,7 @@ import {
   parseCoord,
   parseMedida,
   type OcupacaoLinha,
+  type OcupacaoVenda,
   type PeriodoOficial,
   type PontoForm,
   type StatusOcupacao,
@@ -191,6 +192,29 @@ export const midiaRepository = {
 
   /** Occupancy of a year; with `pontoId`, only that point. */
   async ocupacao(ano: number, pontoId?: string): Promise<OcupacaoLinha[]> {
+    // 0060: hand marks + sales in one view; before it, only the hand marks.
+    let v = db
+      .from("v_ocupacao_midia")
+      .select(
+        "ponto_id, bissemana, status, cliente, origem, venda_id, venda_tipo, venda_numero, outras",
+      )
+      .eq("ano", ano);
+    if (pontoId) v = v.eq("ponto_id", pontoId);
+    const r = await v.limit(20000);
+    if (!r.error) {
+      return (r.data ?? []).map((o: Row) => ({
+        pontoId: txt(o["ponto_id"]),
+        bissemana: Number(o["bissemana"]),
+        status: txt(o["status"]),
+        cliente: txt(o["cliente"]) || null,
+        origem: o["origem"] === "venda" ? "venda" : "manual",
+        vendaId: txt(o["venda_id"]) || null,
+        vendaTipo: (txt(o["venda_tipo"]) || null) as "proposta" | "pedido" | null,
+        vendaNumero: o["venda_numero"] == null ? null : Number(o["venda_numero"]),
+        outras: Number(o["outras"] ?? 0),
+      }));
+    }
+    if (r.error.code !== "42P01" && r.error.code !== "PGRST205") throw dbError(r.error);
     let q = db
       .from("pontos_ocupacao")
       .select("ponto_id, bissemana, status, cliente")
@@ -207,6 +231,58 @@ export const midiaRepository = {
   },
 
   /** Comercial and Gestão (database rule). "Livre" removes the mark. */
+  /** Every sale on one point and its hand marks (0060), for the sale item editor. */
+  async ocupacaoDoPonto(pontoId: string): Promise<{
+    vendas: OcupacaoVenda[];
+    manuais: { ano: number; bissemana: number; status: string; cliente: string | null }[];
+  }> {
+    const [v, m] = await Promise.all([
+      db.from("v_ocupacao_vendas").select("*").eq("ponto_id", pontoId).limit(5000),
+      db
+        .from("pontos_ocupacao")
+        .select("ano, bissemana, status, cliente")
+        .eq("ponto_id", pontoId)
+        .limit(5000),
+    ]);
+    if (m.error) throw dbError(m.error);
+    const vendas =
+      v.error && (v.error.code === "42P01" || v.error.code === "PGRST205")
+        ? []
+        : (() => {
+            if (v.error) throw dbError(v.error);
+            return (v.data ?? []).map((o: Row): OcupacaoVenda => ({
+              itemId: txt(o["item_id"]),
+              vendaId: txt(o["venda_id"]),
+              vendaTipo: txt(o["venda_tipo"]) === "pedido" ? "pedido" : "proposta",
+              vendaNumero: o["venda_numero"] == null ? null : Number(o["venda_numero"]),
+              propostaId: txt(o["proposta_id"]) || null,
+              cliente: txt(o["cliente"]),
+              pontoId: txt(o["ponto_id"]),
+              ano: Number(o["ano"]),
+              bissemana: Number(o["bissemana"]),
+              inicio: txt(o["inicio"]),
+              fim: txt(o["fim"]),
+              porBissemana: Boolean(o["por_bissemana"]),
+              status: txt(o["status"]) === "Ocupado" ? "Ocupado" : "Reservado",
+            }));
+          })();
+    return {
+      vendas,
+      manuais: (m.data ?? []).map((o: Row) => ({
+        ano: Number(o["ano"]),
+        bissemana: Number(o["bissemana"]),
+        status: txt(o["status"]),
+        cliente: txt(o["cliente"]) || null,
+      })),
+    };
+  },
+
+  /** Reservation expiring and colagem cut notices (0060); safe to call often. */
+  async gerarAvisos(): Promise<void> {
+    const { error } = await db.rpc("gerar_avisos_midia");
+    if (error && error.code !== "PGRST202" && error.code !== "42883") throw dbError(error);
+  },
+
   async marcarOcupacao(
     pontoId: string,
     ano: number,

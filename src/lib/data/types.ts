@@ -258,7 +258,9 @@ export type NotificationTipo =
   | "compra_aprovacao"
   | "compra_aprovada"
   | "compra_devolvida"
-  | "compra_recebida";
+  | "compra_recebida"
+  | "midia_reserva_vencendo"
+  | "midia_corte";
 
 /** In-app notification: a task was completed, or a liberação moved in the approval flow. */
 export interface AppNotification {

@@ -61,6 +61,10 @@ export type ItemForm = {
   categoria: CategoriaItem;
   descricao: string;
   ponto: string;
+  /** Registered point (0060); with it the sale marks the occupancy. */
+  pontoId?: string | null;
+  /** Outdoor: chosen bi-weeks as ano*100+número (0060); the dates come from the calendar. */
+  bissemanas?: number[] | null;
   periodoInicio: string;
   periodoFim: string;
   quantidade: string;

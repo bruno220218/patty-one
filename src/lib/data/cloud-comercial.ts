@@ -49,6 +49,9 @@ export interface VendaItem {
   categoria: CategoriaItem;
   descricao: string;
   ponto: string | null;
+  /** Registered point and Outdoor bi-weeks (ano*100+número), 0060; null on old items. */
+  pontoId: string | null;
+  bissemanas: number[] | null;
   periodoInicio: string | null;
   periodoFim: string | null;
   quantidade: number;
@@ -153,6 +156,8 @@ const toItem = (i: Row): VendaItem => ({
   categoria: txt(i["categoria"]) as CategoriaItem,
   descricao: txt(i["descricao"]),
   ponto: txtOuNull(i["ponto"]),
+  pontoId: txtOuNull(i["ponto_id"]),
+  bissemanas: Array.isArray(i["bissemanas"]) ? (i["bissemanas"] as unknown[]).map(Number) : null,
   periodoInicio: txtOuNull(i["periodo_inicio"]),
   periodoFim: txtOuNull(i["periodo_fim"]),
   quantidade: num(i["quantidade"]),
@@ -324,6 +329,10 @@ export const comercialRepository = {
           categoria: i.categoria,
           descricao: i.descricao,
           ponto: midia ? i.ponto : "",
+          // Only sent when there is a registered point (before 0060 the keys are ignored).
+          ...(midia && i.pontoId
+            ? { ponto_id: i.pontoId, bissemanas: i.bissemanas?.length ? i.bissemanas : null }
+            : {}),
           periodo_inicio: midia ? i.periodoInicio : "",
           periodo_fim: midia ? i.periodoFim : "",
           quantidade: c.quantidade,
