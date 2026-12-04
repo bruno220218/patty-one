@@ -5,6 +5,7 @@ import {
   Check,
   CornerUpLeft,
   FileText,
+  Fuel,
   Loader2,
   PackageSearch,
   Plus,
@@ -22,6 +23,7 @@ import {
   useCurrentUser,
   useDataAction,
   useEmpresas,
+  useRecursosOperacao,
   useRevisoesOrcamentoPE,
 } from "@/hooks/use-data";
 import {
@@ -32,6 +34,7 @@ import {
   canMontarOrcamento,
   canVender,
   CLASSE_SITUACAO_ORCAMENTO,
+  custoKmVeiculo,
   formatQtd,
   lerNumero,
   NOME_SITUACAO_ORCAMENTO,
@@ -44,6 +47,7 @@ import {
   type OrcamentoConfig,
   type OrcamentoPE,
   type ProdutoEstoque,
+  type Veiculo,
 } from "@/lib/data";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -64,6 +68,9 @@ type Linha = {
   valor: string;
   produtoId: string | null;
   custoId: string | null;
+  /** Fuel line (0056): picks a vehicle; R$/km = liter price ÷ km/L, computed (also by the DB). */
+  combustivel: boolean;
+  veiculoId: string | null;
   observacao: string;
 };
 type Cab = {
@@ -98,12 +105,14 @@ const paraForm = (linhas: LinhaOrcamentoPE[]): Linha[] =>
       valor: valorCampo(l.valorUnitario),
       produtoId: l.produtoId,
       custoId: l.custoId,
+      combustivel: l.veiculoId !== null,
+      veiculoId: l.veiculoId,
       observacao: l.observacao ?? "",
     }));
 
 const DICA_CAMADA: Partial<Record<CamadaOrcamento, string>> = {
   "Mão de obra": "Horas de cada setor",
-  Deslocamento: "Distância em km",
+  Deslocamento: "Combustível: km ida e volta · Pedágio: passagens",
 };
 
 export function OrcamentoPlanilha({
@@ -120,6 +129,7 @@ export function OrcamentoPlanilha({
   const me = useCurrentUser().data;
   const run = useDataAction();
   const revisoes = useRevisoesOrcamentoPE(o.id);
+  const veiculos = useRecursosOperacao().data?.veiculos ?? [];
   const inicial = useMemo(() => paraForm(linhasSalvas), [linhasSalvas]);
   const [linhas, setLinhas] = useState<Linha[]>(inicial);
   const [cab, setCab] = useState<Cab>({
@@ -136,23 +146,40 @@ export function OrcamentoPlanilha({
 
   const editavel =
     canMontarOrcamento(me) && (o.situacao === "em_orcamento" || o.situacao === "devolvido");
+  /** R$/km of the line's vehicle with today's fuel price (null: no consumption or price). */
+  const kmDe = (id: string | null) => {
+    const v = id ? veiculos.find((x) => x.id === id) : undefined;
+    return v ? custoKmVeiculo(v, config) : null;
+  };
+  // While editing, a fuel line is worth today's price (the database recomputes it on save);
+  // locked, it keeps the value it was sent with.
+  const valorDe = (l: Linha) =>
+    editavel && l.combustivel ? (kmDe(l.veiculoId) ?? 0) : (lerNumero(l.valor) ?? 0);
+  const combustivelMudou =
+    editavel &&
+    veiculos.length > 0 &&
+    linhas.some(
+      (l) =>
+        l.combustivel && l.veiculoId && Math.abs(valorDe(l) - (lerNumero(l.valor) ?? 0)) > 1e-4,
+    );
   const alterado =
+    combustivelMudou ||
     JSON.stringify({ cab, l: linhas.map(({ key: _k, ...r }) => r) }) !==
-    JSON.stringify({
-      cab: {
-        cliente: o.cliente,
-        informacoes: o.informacoes,
-        endereco: o.endereco,
-        responsavel: o.responsavel,
-        observacao: o.observacao,
-      },
-      l: inicial.map(({ key: _k, ...r }) => r),
-    });
+      JSON.stringify({
+        cab: {
+          cliente: o.cliente,
+          informacoes: o.informacoes,
+          endereco: o.endereco,
+          responsavel: o.responsavel,
+          observacao: o.observacao,
+        },
+        l: inicial.map(({ key: _k, ...r }) => r),
+      });
 
   const numeros = linhas.map((l) => ({
     secao: l.secao,
     quantidade: lerNumero(l.quantidade) ?? 0,
-    valorUnitario: lerNumero(l.valor) ?? 0,
+    valorUnitario: valorDe(l),
   }));
   const t = totaisPlanilha(numeros, config);
   const saldo = (id: string | null) =>
@@ -162,17 +189,19 @@ export function OrcamentoPlanilha({
 
   const setLinha = (key: string, p: Partial<Linha>) =>
     setLinhas((a) => a.map((l) => (l.key === key ? { ...l, ...p } : l)));
-  const addLinha = (secao: CamadaOrcamento) =>
+  const addLinha = (secao: CamadaOrcamento, combustivel = false) =>
     setLinhas((a) => {
       const nova: Linha = {
         key: chave(),
         secao,
-        descricao: "",
-        unidade: secao === "Mão de obra" ? "h" : secao === "Deslocamento" ? "km" : "un",
+        descricao: combustivel ? "Combustível" : "",
+        unidade: secao === "Mão de obra" ? "h" : combustivel ? "km" : "un",
         quantidade: "",
         valor: "",
         produtoId: null,
         custoId: null,
+        combustivel,
+        veiculoId: null,
         observacao: "",
       };
       const ultimo = a.map((l) => l.secao).lastIndexOf(secao);
@@ -181,7 +210,7 @@ export function OrcamentoPlanilha({
     });
 
   async function salvar() {
-    if (linhas.some((l) => !l.descricao.trim())) {
+    if (linhas.some((l) => !l.descricao.trim() || (l.combustivel && !l.veiculoId))) {
       setSalvando(false);
       return;
     }
@@ -195,9 +224,10 @@ export function OrcamentoPlanilha({
           descricao: l.descricao.trim(),
           unidade: l.unidade.trim() || "un",
           quantidade: lerNumero(l.quantidade) ?? 0,
-          valorUnitario: lerNumero(l.valor) ?? 0,
+          valorUnitario: valorDe(l),
           produtoId: l.produtoId,
           custoId: l.custoId,
+          veiculoId: l.combustivel ? l.veiculoId : null,
           observacao: l.observacao.trim() || null,
         })),
       );
@@ -220,6 +250,14 @@ export function OrcamentoPlanilha({
   }
 
   const vazias = linhas.filter((l) => !l.descricao.trim()).length;
+  const semVeiculo = linhas.filter((l) => l.combustivel && !l.veiculoId).length;
+  const veiculoSemCusto = linhas.filter(
+    (l) =>
+      l.combustivel &&
+      l.veiculoId &&
+      (lerNumero(l.quantidade) ?? 0) > 0 &&
+      kmDe(l.veiculoId) === null,
+  ).length;
   const ultima = revisoes.data?.[0] ?? null;
 
   return (
@@ -382,10 +420,12 @@ export function OrcamentoPlanilha({
                 <thead className="border-b bg-muted/40 text-left text-xs font-semibold tracking-wide text-muted-foreground">
                   <tr>
                     <th className="w-28 p-2">
-                      {material ? "QUANT" : camada === "Deslocamento" ? "KM" : "HORAS"}
+                      {material || camada === "Deslocamento" ? "QUANT" : "HORAS"}
                     </th>
                     <th className="w-16 p-2">UNIT</th>
-                    <th className="p-2">{material ? "MATERIAL" : "SETOR"}</th>
+                    <th className="p-2">
+                      {material ? "MATERIAL" : camada === "Deslocamento" ? "ITEM" : "SETOR"}
+                    </th>
                     <th className="w-32 p-2 text-right">VALOR</th>
                     <th className="w-32 p-2 text-right">VALOR TOTAL</th>
                     {material && <th className="w-32 p-2">SITUAÇÃO</th>}
@@ -401,6 +441,8 @@ export function OrcamentoPlanilha({
                       material={material}
                       editavel={editavel}
                       produtos={produtos}
+                      veiculos={veiculos}
+                      valorCalculado={l.combustivel ? valorDe(l) : null}
                       saldo={saldo(l.produtoId)}
                       onChange={(p) => setLinha(l.key, p)}
                       onRemove={() => setLinhas((a) => a.filter((x) => x.key !== l.key))}
@@ -411,15 +453,28 @@ export function OrcamentoPlanilha({
                   <tr className="border-t-2 border-primary bg-accent font-bold text-accent-foreground">
                     <td className="p-2" colSpan={editavel ? 2 : 2}>
                       {editavel && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7"
-                          onClick={() => addLinha(camada)}
-                        >
-                          <Plus />
-                          Linha
-                        </Button>
+                        <div className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7"
+                            onClick={() => addLinha(camada)}
+                          >
+                            <Plus />
+                            Linha
+                          </Button>
+                          {camada === "Deslocamento" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7"
+                              onClick={() => addLinha(camada, true)}
+                            >
+                              <Fuel />
+                              Veículo
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="p-2">TOTAL</td>
@@ -517,7 +572,27 @@ export function OrcamentoPlanilha({
                 {vazias} linha(s) sem material/descrição
               </span>
             )}
-            <Button onClick={() => void salvar()} disabled={salvando || !alterado || vazias > 0}>
+            {semVeiculo > 0 && (
+              <span className="text-xs text-destructive">
+                {semVeiculo} linha(s) de combustível sem veículo
+              </span>
+            )}
+            {veiculoSemCusto > 0 && (
+              <span className="text-xs text-destructive">
+                veículo sem consumo (km/L) ou combustível sem preço
+              </span>
+            )}
+            {combustivelMudou && (
+              <span className="text-xs text-muted-foreground">
+                o custo do combustível mudou: salve para atualizar
+              </span>
+            )}
+            <Button
+              onClick={() => void salvar()}
+              disabled={
+                salvando || !alterado || vazias > 0 || semVeiculo > 0 || veiculoSemCusto > 0
+              }
+            >
               {salvando ? <Loader2 className="animate-spin" /> : <Save />}
               {alterado ? "Salvar" : "Salvo"}
             </Button>
@@ -542,6 +617,8 @@ function LinhaPlanilhaRow({
   material,
   editavel,
   produtos,
+  veiculos,
+  valorCalculado,
   saldo,
   onChange,
   onRemove,
@@ -550,13 +627,17 @@ function LinhaPlanilhaRow({
   material: boolean;
   editavel: boolean;
   produtos: ProdutoEstoque[];
+  veiculos: Veiculo[];
+  /** Fuel line: R$/km computed from the vehicle (null for other lines). */
+  valorCalculado: number | null;
   saldo: number | null;
   onChange: (p: Partial<Linha>) => void;
   onRemove: () => void;
 }) {
   const [escolhendo, setEscolhendo] = useState(false);
   const qtd = lerNumero(l.quantidade) ?? 0;
-  const valor = lerNumero(l.valor) ?? 0;
+  const valor = valorCalculado ?? lerNumero(l.valor) ?? 0;
+  const veiculo = l.veiculoId ? veiculos.find((v) => v.id === l.veiculoId) : undefined;
   const ativa = qtd > 0;
   const semPreco = ativa && valor <= 0;
   const sit = situacaoDaLinha(qtd, saldo);
@@ -579,7 +660,7 @@ function LinhaPlanilhaRow({
         />
       </td>
       <td className="p-1.5 text-xs text-muted-foreground uppercase">
-        {editavel && !l.produtoId && !l.custoId ? (
+        {editavel && !l.produtoId && !l.custoId && !l.combustivel ? (
           <Input
             aria-label="Unidade"
             value={l.unidade}
@@ -591,7 +672,15 @@ function LinhaPlanilhaRow({
         )}
       </td>
       <td className="p-1.5">
-        {escolhendo ? (
+        {l.combustivel ? (
+          <CombustivelCelula
+            l={l}
+            veiculo={veiculo}
+            veiculos={veiculos}
+            editavel={editavel}
+            onChange={onChange}
+          />
+        ) : escolhendo ? (
           <div className="space-y-1">
             <ProdutoPicker
               produtos={produtos}
@@ -653,17 +742,29 @@ function LinhaPlanilhaRow({
         )}
       </td>
       <td className="p-1.5">
-        <Input
-          aria-label={`Valor de ${l.descricao || "linha"}`}
-          inputMode="decimal"
-          value={l.valor}
-          disabled={!editavel}
-          className={cn(
-            "h-9 text-right tabular-nums",
-            semPreco && "border-destructive ring-1 ring-destructive",
-          )}
-          onChange={(e) => onChange({ valor: e.target.value })}
-        />
+        {l.combustivel ? (
+          <span
+            className={cn(
+              "block px-2 text-right tabular-nums",
+              semPreco && "font-semibold text-destructive",
+            )}
+            title="Preço do litro ÷ km/L do veículo"
+          >
+            {valorKm(valor)}
+          </span>
+        ) : (
+          <Input
+            aria-label={`Valor de ${l.descricao || "linha"}`}
+            inputMode="decimal"
+            value={l.valor}
+            disabled={!editavel}
+            className={cn(
+              "h-9 text-right tabular-nums",
+              semPreco && "border-destructive ring-1 ring-destructive",
+            )}
+            onChange={(e) => onChange({ valor: e.target.value })}
+          />
+        )}
       </td>
       <td
         className={cn("p-2 text-right tabular-nums", ativa ? "font-bold" : "text-muted-foreground")}
@@ -716,6 +817,67 @@ function LinhaPlanilhaRow({
         </td>
       )}
     </tr>
+  );
+}
+
+const valorKm = (n: number) =>
+  n.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+
+/** Description cell of a fuel line: the vehicle picker and its consumption. */
+function CombustivelCelula({
+  l,
+  veiculo,
+  veiculos,
+  editavel,
+  onChange,
+}: {
+  l: Linha;
+  veiculo: Veiculo | undefined;
+  veiculos: Veiculo[];
+  editavel: boolean;
+  onChange: (p: Partial<Linha>) => void;
+}) {
+  const opcoes = veiculos.filter((v) => v.ativo || v.id === l.veiculoId);
+  return (
+    <div className="space-y-0.5">
+      {editavel ? (
+        <select
+          aria-label="Veículo"
+          className={cn(selectClass, "h-9", !l.veiculoId && "border-destructive")}
+          value={l.veiculoId ?? ""}
+          onChange={(e) => {
+            const v = veiculos.find((x) => x.id === e.target.value);
+            onChange({
+              veiculoId: v?.id ?? null,
+              descricao: v ? `Combustível — ${v.rotulo}` : "Combustível",
+              unidade: "km",
+            });
+          }}
+        >
+          <option value="">Escolha o veículo…</option>
+          {opcoes.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.rotulo}
+              {v.kmPorLitro ? ` (${formatQtd(v.kmPorLitro)} km/L)` : " (sem consumo)"}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="font-medium">{l.descricao}</span>
+      )}
+      <span className="block text-[11px] text-muted-foreground">
+        {veiculo
+          ? veiculo.kmPorLitro
+            ? `${veiculo.combustivel} · ${formatQtd(veiculo.kmPorLitro)} km/L`
+            : "Cadastre o consumo (km/L) em Veículos"
+          : "Combustível pelo consumo do veículo"}
+      </span>
+    </div>
   );
 }
 

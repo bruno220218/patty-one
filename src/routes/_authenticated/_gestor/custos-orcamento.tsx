@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { Calculator, Plus, Save, Trash2 } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Calculator, Fuel, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,9 +9,16 @@ import { EmptyState } from "@/components/app/empty-state";
 import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { selectClass } from "@/components/app/operacao-ui";
-import { useCustosOrcamento, useDataAction, useOrcamentoConfig } from "@/hooks/use-data";
+import {
+  useCustosOrcamento,
+  useDataAction,
+  useOrcamentoConfig,
+  useRecursosOperacao,
+} from "@/hooks/use-data";
 import {
   brl,
+  COMBUSTIVEIS,
+  custoKmVeiculo,
   formatQtd,
   GRUPOS_CUSTO,
   lerNumero,
@@ -55,6 +62,7 @@ function CustosOrcamentoPage() {
       />
       <div className="space-y-5">
         {config.data && <Fatores inicial={config.data} />}
+        {config.data && <Combustivel inicial={config.data} />}
         {GRUPOS_CUSTO.map((g) => (
           <Grupo key={g} grupo={g} custos={(custos.data ?? []).filter((c) => c.grupo === g)} />
         ))}
@@ -137,9 +145,128 @@ function Fatores({ inicial }: { inicial: OrcamentoConfig }) {
 
 const div = (a: number, b: number) => (b > 0 ? a / b : 0);
 
+const CAMPO_COMBUSTIVEL = {
+  Diesel: "precoDiesel",
+  Gasolina: "precoGasolina",
+  Etanol: "precoEtanol",
+} as const;
+
+/** Price of the liter (0056) and the R$/km each active vehicle gives with it. */
+function Combustivel({ inicial }: { inicial: OrcamentoConfig }) {
+  const run = useDataAction();
+  const recursos = useRecursosOperacao();
+  const valorTxt = (n: number) =>
+    n ? n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : "";
+  const [f, setF] = useState({
+    precoDiesel: valorTxt(inicial.precoDiesel),
+    precoGasolina: valorTxt(inicial.precoGasolina),
+    precoEtanol: valorTxt(inicial.precoEtanol),
+  });
+  const valores = {
+    precoDiesel: lerNumero(f.precoDiesel) ?? 0,
+    precoGasolina: lerNumero(f.precoGasolina) ?? 0,
+    precoEtanol: lerNumero(f.precoEtanol) ?? 0,
+  };
+  const valido = Object.values(valores).every((v) => v >= 0 && v < 100);
+  const simulado = { ...inicial, ...valores };
+  const veiculos = (recursos.data?.veiculos ?? []).filter((v) => v.ativo);
+  return (
+    <section className="space-y-3 rounded-2xl border bg-card p-5 shadow-sm">
+      <div>
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Fuel className="size-4" />
+          Combustível do deslocamento
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          No orçamento, a linha de combustível escolhe o veículo: R$/km = preço do litro ÷ consumo
+          do veículo (km/L). O consumo de cada veículo fica em{" "}
+          <Link to="/planejamento/veiculos" className="underline underline-offset-2">
+            Veículos
+          </Link>
+          . Pedágio é uma linha do catálogo de deslocamento, abaixo.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {COMBUSTIVEIS.map((c) => (
+          <div key={c} className="space-y-1.5">
+            <Label htmlFor={`comb-${c}`}>{c} (R$ por litro)</Label>
+            <Input
+              id={`comb-${c}`}
+              inputMode="decimal"
+              placeholder="0,00"
+              value={f[CAMPO_COMBUSTIVEL[c]]}
+              onChange={(e) => setF((a) => ({ ...a, [CAMPO_COMBUSTIVEL[c]]: e.target.value }))}
+            />
+          </div>
+        ))}
+      </div>
+      {veiculos.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="p-2">Veículo</th>
+                <th className="p-2">Combustível</th>
+                <th className="p-2 text-right">Consumo</th>
+                <th className="p-2 text-right">Custo por km</th>
+              </tr>
+            </thead>
+            <tbody>
+              {veiculos.map((v) => {
+                const km = custoKmVeiculo(v, simulado);
+                return (
+                  <tr key={v.id} className="border-t">
+                    <td className="p-2">{v.rotulo}</td>
+                    <td className="p-2">{v.combustivel}</td>
+                    <td className="p-2 text-right tabular-nums">
+                      {v.kmPorLitro ? (
+                        `${formatQtd(v.kmPorLitro)} km/L`
+                      ) : (
+                        <span className="text-destructive">sem consumo</span>
+                      )}
+                    </td>
+                    <td className="p-2 text-right font-medium tabular-nums">
+                      {km === null ? "—" : `${brlKm(km)}/km`}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="flex items-center justify-end gap-2">
+        {!valido && <span className="text-xs text-destructive">Preço do litro inválido.</span>}
+        <Button
+          disabled={!valido}
+          onClick={() =>
+            void run(async () => {
+              await orcamentoRepository.salvarCombustivel(valores);
+              return true;
+            }, "Preço do combustível salvo")
+          }
+        >
+          <Save />
+          Salvar combustível
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** R$ with up to 4 decimals (R$/km is often below R$ 1). */
+const brlKm = (n: number) =>
+  n.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+
 const DESCRICAO_GRUPO: Record<GrupoCusto, string> = {
   "Mão de obra": "Valor por hora de cada setor. Na composição, informe as horas do serviço.",
-  Deslocamento: "Valor por km. Na composição, informe a distância.",
+  Deslocamento:
+    "Pedágio e outros custos de viagem. O combustível vem do veículo escolhido no orçamento.",
   Serviço: "Serviços que entram nas seções do item (corte, gravação, frete…), por unidade.",
 };
 

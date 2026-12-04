@@ -6,6 +6,7 @@ import {
   canEnviarOrcamento,
   canMontarOrcamento,
   CONFIG_PADRAO,
+  custoKmVeiculo,
   etapaDoOrcamento,
   margemPct,
   orcamentoTravado,
@@ -104,5 +105,18 @@ describe("orçamento como a planilha", () => {
     expect(situacaoDaLinha(2, -1)).toEqual({ tipo: "comprar", falta: 2 });
     expect(situacaoDaLinha(3, 1)).toEqual({ tipo: "comprar", falta: 2 });
     expect(canMontarOrcamento({ funcoes: ["comercial"] })).toBe(false);
+  });
+});
+
+describe("combustível do deslocamento", () => {
+  const c = { ...CONFIG_PADRAO, precoDiesel: 6.2, precoGasolina: 6.5, precoEtanol: 4.3 };
+  it("R$/km = preço do litro do combustível do veículo ÷ km/L", () => {
+    expect(custoKmVeiculo({ kmPorLitro: 4, combustivel: "Diesel" }, c)).toBe(1.55);
+    expect(custoKmVeiculo({ kmPorLitro: 12, combustivel: "Gasolina" }, c)).toBe(0.5417);
+    expect(custoKmVeiculo({ kmPorLitro: 8.6, combustivel: "Etanol" }, c)).toBe(0.5);
+  });
+  it("sem consumo ou sem preço não tem custo", () => {
+    expect(custoKmVeiculo({ kmPorLitro: null, combustivel: "Diesel" }, c)).toBeNull();
+    expect(custoKmVeiculo({ kmPorLitro: 10, combustivel: "Diesel" }, CONFIG_PADRAO)).toBeNull();
   });
 });

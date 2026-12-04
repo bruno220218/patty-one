@@ -72,6 +72,9 @@ export interface Veiculo {
   ativo: boolean;
   equipeId: string | null;
   observacao: string;
+  /** Consumption in km per liter, for the fuel cost of orçamentos (0056). */
+  kmPorLitro: number | null;
+  combustivel: string;
   /** "Apelido — PLACA". */
   rotulo: string;
 }
@@ -353,6 +356,8 @@ const toVeiculo = (r: Row): Veiculo => {
     ativo: r["status"] === "ATIVO",
     equipeId: txtOuNull(r["equipe_id"]),
     observacao: txt(r["observacao"]),
+    kmPorLitro: r["km_por_litro"] == null ? null : Number(r["km_por_litro"]),
+    combustivel: txt(r["combustivel"]) || "Diesel",
     rotulo: rotuloVeiculo(v),
   };
 };
@@ -407,7 +412,8 @@ async function carregarRecursos(): Promise<Recursos> {
     rows(
       db
         .from("producao_veiculos")
-        .select("id, placa, apelido, modelo, marca, status, equipe_id, observacao")
+        // "*": km_por_litro/combustivel only exist after 0056.
+        .select("*")
         .order("placa"),
     ),
     rows(
@@ -1412,6 +1418,9 @@ export const operacaoRepository = {
       .single();
     if (error) {
       if (error.code === "23505") throw new Error("Já existe um veículo com esta placa.");
+      if (/km_por_litro|combustivel/.test(error.message)) {
+        throw new Error("Rode a migration 0056 no Supabase para guardar o consumo do veículo.");
+      }
       throw dbError(error);
     }
     return txt((data as Row)["id"]);
@@ -1561,10 +1570,12 @@ export const operacaoRepository = {
       equipeId: string;
       observacao: string;
       ativo: boolean;
+      kmPorLitro?: number | null | undefined;
+      combustivel?: string;
     },
     id?: string,
   ): Promise<void> {
-    const linha = {
+    const linha: Record<string, unknown> = {
       placa: dados.placa,
       apelido: dados.apelido.trim() || null,
       modelo: dados.modelo.trim() || null,
@@ -1573,6 +1584,11 @@ export const operacaoRepository = {
       observacao: dados.observacao.trim() || null,
       status: dados.ativo ? "ATIVO" : "INATIVO",
     };
+    // undefined = not sent, so the form keeps working before 0056 is applied.
+    if (dados.kmPorLitro !== undefined) {
+      linha["km_por_litro"] = dados.kmPorLitro;
+      linha["combustivel"] = dados.combustivel || "Diesel";
+    }
     const { error } = id
       ? await db.from("producao_veiculos").update(linha).eq("id", id)
       : await db.from("producao_veiculos").insert(linha);

@@ -23,6 +23,9 @@ import { Kpi, selectClass } from "@/components/app/operacao-ui";
 import { useCurrentUser, useDataAction, useRecursosOperacao } from "@/hooks/use-data";
 import {
   canGerirOperacao,
+  COMBUSTIVEIS,
+  formatQtd,
+  lerNumero,
   normalizarPlaca,
   operacaoRepository,
   validarVeiculo,
@@ -142,6 +145,13 @@ function VeiculosPage() {
                   {v.equipeId && (
                     <Badge variant="outline">Equipe: {equipeNome.get(v.equipeId) ?? "—"}</Badge>
                   )}
+                  {v.kmPorLitro ? (
+                    <Badge variant="outline">
+                      {formatQtd(v.kmPorLitro)} km/L · {v.combustivel}
+                    </Badge>
+                  ) : (
+                    v.ativo && <Badge variant="secondary">Sem consumo (km/L)</Badge>
+                  )}
                 </div>
                 {v.observacao && (
                   <p className="mt-3 text-sm whitespace-pre-wrap text-muted-foreground">
@@ -190,6 +200,8 @@ function VeiculoDialog({
     equipeId: veiculo?.equipeId ?? "",
     observacao: veiculo?.observacao ?? "",
     ativo: veiculo?.ativo ?? true,
+    kmPorLitro: veiculo?.kmPorLitro ? formatQtd(veiculo.kmPorLitro) : "",
+    combustivel: veiculo?.combustivel ?? "Diesel",
   });
   const set = (p: Partial<typeof f>) => setF((a) => ({ ...a, ...p }));
 
@@ -199,11 +211,25 @@ function VeiculoDialog({
       toast.error(erro);
       return;
     }
+    const km = f.kmPorLitro.trim() ? lerNumero(f.kmPorLitro) : null;
+    if (km !== null && !(km > 0 && km < 100)) {
+      toast.error("Consumo inválido: informe quantos km o veículo faz com 1 litro (ex.: 4,5).");
+      return;
+    }
+    // Consumption is sent only when filled (or when it had one), so saving works before 0056.
+    const mandaConsumo = km !== null || f.combustivel !== "Diesel" || Boolean(veiculo?.kmPorLitro);
     setSalvando(true);
     const ok = await run(
       () =>
         operacaoRepository
-          .salvarVeiculo({ ...f, placa: normalizarPlaca(f.placa) }, veiculo?.id)
+          .salvarVeiculo(
+            {
+              ...f,
+              placa: normalizarPlaca(f.placa),
+              kmPorLitro: mandaConsumo ? km : undefined,
+            },
+            veiculo?.id,
+          )
           .then(() => true),
       veiculo ? "Veículo atualizado." : "Veículo cadastrado.",
     );
@@ -265,6 +291,33 @@ function VeiculoDialog({
               onChange={(e) => set({ marca: e.target.value })}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="vei-km">Consumo (km por litro)</Label>
+            <Input
+              id="vei-km"
+              inputMode="decimal"
+              value={f.kmPorLitro}
+              onChange={(e) => set({ kmPorLitro: e.target.value })}
+              placeholder="Ex.: 4,5"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="vei-combustivel">Combustível</Label>
+            <select
+              id="vei-combustivel"
+              className={selectClass}
+              value={f.combustivel}
+              onChange={(e) => set({ combustivel: e.target.value })}
+            >
+              {COMBUSTIVEIS.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <p className="-mt-2 text-xs text-muted-foreground md:col-span-2">
+            Usado no custo de combustível dos orçamentos: preço do litro (em Custos do orçamento) ÷
+            km/L × distância.
+          </p>
           <div className="space-y-1.5 md:col-span-2">
             <Label htmlFor="vei-equipe">Equipe padrão (opcional)</Label>
             <select

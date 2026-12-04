@@ -1,6 +1,6 @@
 -- Self-checking test of migration 0052 (orçamento de Projetos Especiais como a planilha). Run it as
 -- one statement: it always ends with an exception "RESULT: ..." so every change is rolled back. Expected:
--- numero=1/2 linhas=38/14 acmLigado=true acmCusto=500.0000 adesivoFixo=25.4800 producaoCria=blocked vazio=blocked salva=true rev=1 travado=blocked comercialGera=blocked devolvido=devolvido fechado=aprovado proposta=1/350.01 material=1 previsao=1 ajuste=em_orcamento atualiza=409.84 mesmaProposta=true decidida=blocked producaoLe=0 briefing=true
+-- numero=1/2 linhas=38/13 acmLigado=true acmCusto=500.0000 adesivoFixo=25.4800 producaoCria=blocked vazio=blocked salva=true rev=1 travado=blocked comercialGera=blocked devolvido=devolvido fechado=aprovado proposta=1/350.01 material=1 previsao=1 ajuste=em_orcamento atualiza=409.84 mesmaProposta=true decidida=blocked producaoLe=0 briefing=true
 do $$
 declare g uuid := gen_random_uuid(); pj uuid := gen_random_uuid(); c uuid := gen_random_uuid();
   w uuid := gen_random_uuid(); emp uuid; cli uuid; acm uuid; o1 uuid; o2 uuid; b uuid; v uuid; v2 uuid;
@@ -19,7 +19,8 @@ begin
   acm := estoque.salvar_produto(null, jsonb_build_object('setor', '05', 'nome', 'ACM 1.22', 'unidade', 'chapa', 'preco_referencia', 500));
   perform estoque.salvar_produto(null, jsonb_build_object('setor', '01', 'nome', 'ADESIVO BRILHO 1,06', 'unidade', 'm²', 'preco_referencia', 7.2));
 
-  -- Projetos cria: o escopo vem montado (38 linhas do modelo + 14 de mão de obra/deslocamento).
+  -- Projetos cria: o escopo vem montado (38 linhas do modelo + 13 de mão de obra/deslocamento:
+  -- desde a 0056, pedágio no lugar do R$/km fixo de caminhão e carro).
   perform set_config('request.jwt.claims', json_build_object('sub', pj, 'role', 'authenticated')::text, true);
   o1 := public.criar_orcamento_pe();
   o2 := public.criar_orcamento_pe();

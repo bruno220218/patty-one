@@ -79,10 +79,16 @@ export const orcamentoRepository = {
       fatorDesconto: Number(r["fator_desconto"]),
       fatorSemNota: Number(r["fator_sem_nota"]),
       entradaPct: Number(r["entrada_pct"]),
+      // 0056 may not be applied yet: missing columns read as 0 (no fuel price).
+      precoDiesel: Number(r["preco_diesel"] ?? 0),
+      precoGasolina: Number(r["preco_gasolina"] ?? 0),
+      precoEtanol: Number(r["preco_etanol"] ?? 0),
     };
   },
 
-  async salvarConfig(c: OrcamentoConfig): Promise<void> {
+  async salvarConfig(
+    c: Pick<OrcamentoConfig, "fatorVenda" | "fatorDesconto" | "fatorSemNota" | "entradaPct">,
+  ): Promise<void> {
     const { data, error } = await pub
       .from("orcamento_config")
       .update({
@@ -95,6 +101,30 @@ export const orcamentoRepository = {
       .select("id");
     if (error) throw erro(error);
     if (!data?.length) throw new Error("Somente Gestão e Direção mudam os fatores.");
+  },
+
+  /** Price of the liter of each fuel (0056). */
+  async salvarCombustivel(c: {
+    precoDiesel: number;
+    precoGasolina: number;
+    precoEtanol: number;
+  }): Promise<void> {
+    const { data, error } = await pub
+      .from("orcamento_config")
+      .update({
+        preco_diesel: c.precoDiesel,
+        preco_gasolina: c.precoGasolina,
+        preco_etanol: c.precoEtanol,
+      })
+      .eq("id", true)
+      .select("id");
+    if (error) {
+      if (/preco_diesel/.test(error.message)) {
+        throw new Error("Rode a migration 0056 no Supabase para guardar o preço do combustível.");
+      }
+      throw erro(error);
+    }
+    if (!data?.length) throw new Error("Somente Gestão e Direção mudam o preço do combustível.");
   },
 
   /** Cost catalog; null when 0050 isn't applied (or the person can't see costs: empty). */

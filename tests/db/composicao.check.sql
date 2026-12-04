@@ -1,6 +1,6 @@
 -- Self-checking test of migration 0050 (composição de custo do orçamento). Run it as one
 -- statement: it always ends with an exception "RESULT: ..." so every change is rolled back. Expected:
--- catalogo=19 config=0.5500/0.5900/0.6200/50.00 comercialVe=true producaoVeCatalogo=0 comercialCompoe=blocked salva=3/2 duasSecoes=2 total=60 reservado=6 valorProducao=null custos=2 aplica=50.00 tocou=true copiou=3/2 producaoMudaConfig=0 gestorMudaConfig=0.5000 lista0048=1
+-- catalogo=20 config=0.5500/0.5900/0.6200/50.00 comercialVe=true producaoVeCatalogo=0 comercialCompoe=blocked salva=3/2 duasSecoes=2 total=60 reservado=6 valorProducao=null custos=2 aplica=50.00 tocou=true copiou=3/2 producaoMudaConfig=0 gestorMudaConfig=0.5000 lista0048=1
 do $$
 declare g uuid := gen_random_uuid(); pj uuid := gen_random_uuid(); c uuid := gen_random_uuid();
   w uuid := gen_random_uuid(); emp uuid; cli uuid; fita uuid; acm uuid; prop uuid; it uuid;

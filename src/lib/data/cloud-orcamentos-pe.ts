@@ -36,6 +36,8 @@ export interface LinhaOrcamentoPE {
   valorUnitario: number;
   produtoId: string | null;
   custoId: string | null;
+  /** Fuel line: the vehicle whose km/L gives the R$/km (0056). */
+  veiculoId: string | null;
   observacao: string | null;
 }
 
@@ -104,6 +106,7 @@ const linhaDaLinha = (r: Row): LinhaOrcamentoPE => ({
   valorUnitario: n(r["valor_unitario"]),
   produtoId: sn(r["produto_id"]),
   custoId: sn(r["custo_id"]),
+  veiculoId: sn(r["veiculo_id"]),
   observacao: sn(r["observacao"]),
 });
 
@@ -215,6 +218,7 @@ export const orcamentosPERepository = {
           valor_unitario: l.valorUnitario,
           produto_id: l.produtoId,
           custo_id: l.custoId,
+          veiculo_id: l.veiculoId,
           observacao: l.observacao,
         })),
       },

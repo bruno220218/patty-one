@@ -24,6 +24,10 @@ export interface OrcamentoConfig {
   fatorDesconto: number;
   fatorSemNota: number;
   entradaPct: number;
+  /** R$ por litro (0056). */
+  precoDiesel: number;
+  precoGasolina: number;
+  precoEtanol: number;
 }
 
 /** Values of the spreadsheet; used until the database answers (or when 0050 isn't applied). */
@@ -32,6 +36,9 @@ export const CONFIG_PADRAO: OrcamentoConfig = {
   fatorDesconto: 0.59,
   fatorSemNota: 0.62,
   entradaPct: 50,
+  precoDiesel: 0,
+  precoGasolina: 0,
+  precoEtanol: 0,
 };
 
 type WithFuncoes = { funcoes: readonly string[] } | null | undefined;
@@ -278,3 +285,28 @@ export const CLASSE_SITUACAO_ORCAMENTO: Record<SituacaoOrcamento, string> = {
   aguardando_aprovacao: "bg-status-progress text-status-progress-foreground",
   aprovado: "bg-status-done text-status-done-foreground",
 };
+
+// ---------- Combustível do deslocamento (migration 0056) ----------
+export const COMBUSTIVEIS = ["Diesel", "Gasolina", "Etanol"] as const;
+export type Combustivel = (typeof COMBUSTIVEIS)[number];
+
+/** R$ per liter of the fuel, from the config. */
+export const precoCombustivel = (c: OrcamentoConfig, combustivel: string) =>
+  combustivel === "Gasolina"
+    ? c.precoGasolina
+    : combustivel === "Etanol"
+      ? c.precoEtanol
+      : c.precoDiesel;
+
+/**
+ * R$ per km of a vehicle = price of the liter ÷ km/L, 4 decimals (the database does the same in
+ * custo_km_veiculo). Null without consumption or price.
+ */
+export function custoKmVeiculo(
+  v: { kmPorLitro: number | null; combustivel: string },
+  c: OrcamentoConfig,
+): number | null {
+  const preco = precoCombustivel(c, v.combustivel);
+  if (!v.kmPorLitro || v.kmPorLitro <= 0 || preco <= 0) return null;
+  return Math.round((preco / v.kmPorLitro) * 10000) / 10000;
+}
