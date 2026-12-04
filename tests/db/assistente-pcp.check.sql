@@ -30,7 +30,9 @@ begin
   m := salvar_ordem_producao(json_build_object('tipo', 'Impressão', 'descricao', 'Atrasada AP', 'motivo_sem_pedido', 'Interno',
     'data_prevista', seg - 10, 'etapas', json_build_array('a'))::jsonb);
 
-  v := carga_producao();
+  -- "Hoje" = a segunda desta semana: a entrega da liberação (quinta) nunca fica no passado,
+  -- qualquer que seja o dia em que o teste roda; a ordem de 10 dias antes continua atrasada.
+  v := carga_producao(seg);
   out := out || 'semanas=' || jsonb_array_length(v->'semanas')
     || ' semana1=' || (v->'semanas'->0->>'ordens')
     || ' porTipo=' || ((v->'semanas'->0->'por_tipo'->>'Instalação')::int >= 1)
