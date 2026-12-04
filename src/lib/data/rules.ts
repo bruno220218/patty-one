@@ -473,3 +473,96 @@ export function joinMultiplos(items: string[]): string {
   }
   return out.join(", ");
 }
+
+// ---------- Materiais do orçamento na liberação (0058) ----------
+/**
+ * Words of orçamento lines that don't matter to whoever produces from the liberação: consumables
+ * and fixing (each one serves its own job), cutting/engraving processes (the shop knows which
+ * machine cuts each material), wiring and small electrical parts. Matched without accents/case.
+ */
+export const FORA_DA_LIBERACAO = [
+  "eletrodo",
+  "solda",
+  "parafuso",
+  "bucha",
+  "rebite",
+  "prego",
+  "porca",
+  "arruela",
+  "chumbador",
+  "dupla face",
+  "primer",
+  "cola",
+  "acelerador",
+  "silicone",
+  "pu",
+  "selante",
+  "thinner",
+  "lixa",
+  "massa",
+  "estopa",
+  "disco",
+  "broca",
+  "corte",
+  "router",
+  "laser",
+  "gravacao",
+  "papel",
+  "soquete",
+  "cabo",
+  "fio",
+  "fios",
+  "conector",
+  "abracadeira",
+  "fonte",
+  "timer",
+  "fita isolante",
+];
+
+const semAcento = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/** True when the orçamento line is a material production needs to know (not in FORA_DA_LIBERACAO). */
+export function materialImportaNaLiberacao(descricao: string): boolean {
+  const texto = ` ${semAcento(descricao).replace(/[^a-z0-9]+/g, " ")} `;
+  // Short terms only as a whole word ("pu" ≠ "puxador"); longer ones also as a word start
+  // ("parafuso" catches "parafusos", "cola" catches "colas").
+  return !FORA_DA_LIBERACAO.some((termo) =>
+    texto.includes(termo.length < 4 ? ` ${termo} ` : ` ${termo}`),
+  );
+}
+
+/**
+ * Name for the liberação: without the package size ("METALON 20x20x18 - 6 MTS" → "METALON
+ * 20x20x18", "MDF CRU 6MM - 2,75 X 1,83 M" → "MDF CRU 6MM") and with decimal commas as points,
+ * because the Insumos column separates its values with commas.
+ */
+export function nomeMaterialLiberacao(descricao: string): string {
+  return descricao
+    .replace(/\s+-\s+[\d.,]+\s*(x\s*[\d.,]+\s*)?(mts?|m|mm|cm|ml|l|lts?|kg|g|gr)\b.*$/i, "")
+    .replace(/(\d),(\d)/g, "$1.$2")
+    .replace(/,/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The Insumos of a liberação row from the orçamento item's materials: one value per layer, in
+ * layer order — "Estrutura: METALON 20x20x18 · METALON 30x20x18" —, only what matters to
+ * production, without repeats.
+ */
+export function insumosDoOrcamento(materiais: { secao: string; descricao: string }[]): string {
+  const porCamada = new Map<string, string[]>();
+  for (const m of materiais) {
+    if (!materialImportaNaLiberacao(m.descricao)) continue;
+    const nome = nomeMaterialLiberacao(m.descricao);
+    if (!nome) continue;
+    const lista = porCamada.get(m.secao) ?? [];
+    if (!lista.some((n) => semAcento(n) === semAcento(nome))) lista.push(nome);
+    porCamada.set(m.secao, lista);
+  }
+  return joinMultiplos([...porCamada].map(([secao, nomes]) => `${secao}: ${nomes.join(" · ")}`));
+}

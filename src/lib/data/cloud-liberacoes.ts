@@ -367,6 +367,8 @@ export interface OrcamentoParaLiberacao {
     larguraCm: number | null;
     alturaCm: number | null;
     quantidade: number;
+    /** Materials with quantity of the item (0058; empty before it), no costs. */
+    materiais: { secao: string; descricao: string }[];
   }[];
 }
 
@@ -399,6 +401,10 @@ export async function orcamentosParaLiberacao(
       larguraCm: num(i["largura_cm"] as number | string | null),
       alturaCm: num(i["altura_cm"] as number | string | null),
       quantidade: Number(i["quantidade"] ?? 1),
+      materiais: ((i["materiais"] as R[] | null) ?? []).map((m) => ({
+        secao: String(m["secao"] ?? ""),
+        descricao: String(m["descricao"] ?? ""),
+      })),
     })),
   }));
 }

@@ -1,6 +1,6 @@
--- Self-checking test of migration 0057 (itens no orçamento e liberação ligada ao orçamento). Run it as
+-- Self-checking test of migrations 0057 (itens no orçamento e liberação ligada ao orçamento) and 0058. Run it as
 -- one statement: it always ends with an exception "RESULT: ..." so every change is rolled back. Expected:
--- item1=1 semItem=0 add=2/51 salvo=3 itemFalta=blocked removido=2 mesmoId=t rev=1 revItens=2 proposta=2 fachada=500.00x1 letreiro=500.00x2 nomeMedida=t material=2 abertoLib=blocked liga=ok itemOk=ok itemOutro=blocked midia=blocked lista=1/2 pcpVe=1 pcpSemIncluir=0 regera=2 antigo=blocked
+-- item1=1 semItem=0 add=2/51 salvo=3 itemFalta=blocked removido=2 mesmoId=t rev=1 revItens=2 proposta=2 fachada=500.00x1 letreiro=500.00x2 nomeMedida=t material=2 abertoLib=blocked liga=ok itemOk=ok itemOutro=blocked midia=blocked lista=1/2 materiais=1/Painel pcpVe=1 pcpSemIncluir=0 regera=2 antigo=blocked
 do $$
 declare g uuid := gen_random_uuid(); pj uuid := gen_random_uuid(); c uuid := gen_random_uuid();
   pc uuid := gen_random_uuid(); emp uuid; cli uuid; acm uuid; o1 uuid; o2 uuid; i1 uuid; i2 uuid; ioutro uuid;
@@ -95,6 +95,9 @@ begin
   -- Lista para escolher: o Comercial vê os fechados com os itens; o PCP só o já ligado.
   lista := public.orcamentos_para_liberacao();
   out := out || ' lista=' || jsonb_array_length(lista) || '/' || jsonb_array_length(lista->0->'itens');
+  -- 0058: materiais com quantidade de cada item (sem mão de obra nem valores).
+  out := out || ' materiais=' || jsonb_array_length(lista->0->'itens'->0->'materiais')
+    || '/' || (lista->0->'itens'->0->'materiais'->0->>'secao');
   perform set_config('request.jwt.claims', json_build_object('sub', pc, 'role', 'authenticated')::text, true);
   out := out || ' pcpVe=' || jsonb_array_length(public.orcamentos_para_liberacao(o1));
   out := out || ' pcpSemIncluir=' || jsonb_array_length(public.orcamentos_para_liberacao());

@@ -16,6 +16,7 @@ import {
   onlyDigits,
   splitMultiplos,
   parseCm,
+  insumosDoOrcamento,
   rotuloOrcamento,
   type LiberacaoInput,
   type LiberacaoItem,
@@ -245,14 +246,19 @@ export function LiberacaoEditor({
     setDirty(true);
     setError(null);
   };
-  /** Picking an item of the orçamento fills serviço, size and quantity (still editable). */
+  /**
+   * Picking an item of the orçamento fills serviço, size, quantity and the insumos that matter to
+   * production (still editable).
+   */
   const escolherItemOrcamento = (key: string, itemId: string) => {
     const it = orcamentoAtual?.itens.find((x) => x.id === itemId);
     if (!it || !orcamentoAtual) {
       updateItem(key, { orcamentoItemId: null, referencia: "" });
       return;
     }
+    const insumos = insumosDoOrcamento(it.materiais);
     updateItem(key, {
+      ...(insumos ? { insumos } : {}),
       orcamentoItemId: it.id,
       referencia: `Nº ${String(orcamentoAtual.numero).padStart(2, "0")} · Item ${it.ordem}`,
       servico: it.descricao,

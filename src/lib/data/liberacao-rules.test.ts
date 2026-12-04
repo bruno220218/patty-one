@@ -13,6 +13,9 @@ import {
   onlyDigits,
   splitMultiplos,
   parseCm,
+  insumosDoOrcamento,
+  materialImportaNaLiberacao,
+  nomeMaterialLiberacao,
 } from "./rules";
 import { LISTAS_PADRAO, MIDIA_OPTIONS, resolverListas, type OpcaoCampo } from "./liberacao-options";
 
@@ -158,5 +161,74 @@ describe("modeloDoPedido", () => {
     expect(modeloDoPedido(["Mídia OOH", "Produção"])).toBe("projeto");
     expect(modeloDoPedido(["Serviço"])).toBe("projeto");
     expect(modeloDoPedido([])).toBe("projeto");
+  });
+});
+
+describe("materiais do orçamento na liberação (0058)", () => {
+  // Lines of the standard orçamento scope (orcamento_modelo) plus a few extras.
+  const materiais = [
+    { secao: "Painel", descricao: "ACM 1.22" },
+    { secao: "Painel", descricao: "FITA DUPLA FACE 19 MM - 20 M" },
+    { secao: "Painel", descricao: "PRIMER PARA FITA DUPLA FACE - 900 ML" },
+    { secao: "Painel", descricao: "PU" },
+    { secao: "Estrutura", descricao: "METALON 20x20x18 - 6 MTS" },
+    { secao: "Estrutura", descricao: "METALON 30X20X18 - 6 MTS" },
+    { secao: "Estrutura", descricao: "ELETRODO 2.5" },
+    { secao: "Estrutura", descricao: "BUCHA E PARAFUSO 10" },
+    { secao: "Letreiro", descricao: "PVC 20MM" },
+    { secao: "Letreiro", descricao: "PVC 10MM" },
+    { secao: "Letreiro", descricao: "ADESIVO BRILHO 1,06 - COM IMPRESSÃO" },
+    { secao: "Letreiro", descricao: "CORTE ROUTER - Chapa Galvanizada" },
+    { secao: "Letreiro", descricao: "CORTE LASER" },
+    { secao: "Letreiro", descricao: "GRAVAÇÃO LASER" },
+    { secao: "Letreiro", descricao: "PARAFUSO AUTOBROCANTE FLANGEADO 4,2 X 13MM" },
+    { secao: "Letreiro", descricao: "BARRA SOLDA" },
+    { secao: "Letreiro", descricao: "PAPEL 76X112 90GR" },
+    { secao: "Letreiro", descricao: "COLA SUPERCIANO - 100 ML" },
+    { secao: "Letreiro", descricao: "ACELERADOR QFS PARA COLAS - 200 ML" },
+    { secao: "Letreiro", descricao: "MDF CRU 6MM - 2,75 X 1,83 M" },
+    { secao: "Pintura", descricao: "TINTA DUCO - 900 ML" },
+    { secao: "Pintura", descricao: "PRIMER UNIVERSAL - 900 ML" },
+    { secao: "Iluminação", descricao: "MODULO 3 DIODOS" },
+    { secao: "Iluminação", descricao: "FITA LED 5050" },
+    { secao: "Iluminação", descricao: "FONTE GRANDE - 30 A" },
+    { secao: "Iluminação", descricao: "TIMER" },
+    { secao: "Iluminação", descricao: "SOQUETE MACHO 10a" },
+    { secao: "Iluminação", descricao: "SILICONE 280 gr" },
+    { secao: "Iluminação", descricao: "CABO PARALELO 1,50" },
+    { secao: "Iluminação", descricao: "ABRAÇADEIRA" },
+    { secao: "Outros", descricao: "PUXADOR INOX" },
+  ];
+
+  it("keeps what production needs and drops consumables, fixing, processes and wiring", () => {
+    expect(splitMultiplos(insumosDoOrcamento(materiais))).toEqual([
+      "Painel: ACM 1.22",
+      "Estrutura: METALON 20x20x18 · METALON 30X20X18",
+      "Letreiro: PVC 20MM · PVC 10MM · ADESIVO BRILHO 1.06 - COM IMPRESSÃO · MDF CRU 6MM",
+      "Pintura: TINTA DUCO",
+      "Iluminação: MODULO 3 DIODOS · FITA LED 5050",
+      "Outros: PUXADOR INOX",
+    ]);
+  });
+
+  it("matches short words whole and longer ones as a word start", () => {
+    expect(materialImportaNaLiberacao("PU")).toBe(false);
+    expect(materialImportaNaLiberacao("PUXADOR")).toBe(true);
+    expect(materialImportaNaLiberacao("Parafusos sextavados")).toBe(false);
+    expect(materialImportaNaLiberacao("Gravação laser")).toBe(false);
+  });
+
+  it("drops the package size and keeps the Insumos separator safe", () => {
+    expect(nomeMaterialLiberacao("TINTA CINZA SUVINIL - 3.6 L FERROLAC")).toBe(
+      "TINTA CINZA SUVINIL",
+    );
+    expect(nomeMaterialLiberacao("LONA 4,40")).toBe("LONA 4.40");
+    expect(
+      insumosDoOrcamento([
+        { secao: "Painel", descricao: "ACM 1.22" },
+        { secao: "Painel", descricao: "acm 1.22" },
+      ]),
+    ).toBe("Painel: ACM 1.22");
+    expect(insumosDoOrcamento([{ secao: "Estrutura", descricao: "ELETRODO" }])).toBe("");
   });
 });
