@@ -12,6 +12,7 @@ export const projectRepository = cloudProjectRepository;
 export const liberacaoRepository = cloudLiberacaoRepository;
 export const notificationRepository = cloudNotificationRepository;
 export { liberacaoOpcoesRepository } from "./cloud-liberacao-opcoes";
+export { orcamentosParaLiberacao, type OrcamentoParaLiberacao } from "./cloud-liberacoes";
 export { lixeiraRepository, type LixeiraItem } from "./cloud-lixeira";
 export {
   emailDestinatariosRepository,

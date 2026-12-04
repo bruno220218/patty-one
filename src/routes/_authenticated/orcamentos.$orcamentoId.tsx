@@ -50,6 +50,7 @@ function OrcamentoPage() {
       <OrcamentoPlanilha
         key={orc.data.orcamento.updatedAt}
         orcamento={orc.data.orcamento}
+        itens={orc.data.itens}
         linhas={orc.data.linhas}
         produtos={produtos.data ?? []}
         config={config}

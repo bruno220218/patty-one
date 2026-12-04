@@ -11,6 +11,7 @@ import {
   Plus,
   Save,
   Send,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,8 @@ import {
   situacaoDaLinha,
   totaisPlanilha,
   type CamadaOrcamento,
+  type ItemOrcamentoPE,
+  type LinhaOrcamentoInput,
   type LinhaOrcamentoPE,
   type OrcamentoConfig,
   type OrcamentoPE,
@@ -72,6 +75,18 @@ type Linha = {
   combustivel: boolean;
   veiculoId: string | null;
   observacao: string;
+};
+/** One item of the orçamento (0057) as edited: its fields and its own layers. */
+type ItemForm = {
+  key: string;
+  /** Null for an item not saved yet (or a sheet read before 0057). */
+  id: string | null;
+  descricao: string;
+  largura: string;
+  altura: string;
+  quantidade: string;
+  observacao: string;
+  linhas: Linha[];
 };
 type Cab = {
   cliente: string;
@@ -110,6 +125,41 @@ const paraForm = (linhas: LinhaOrcamentoPE[]): Linha[] =>
       observacao: l.observacao ?? "",
     }));
 
+const medidaCampo = (n: number | null) => (n === null ? "" : formatQtd(n));
+
+/** Items with their lines; before 0057 (no items) the whole sheet is one item without id. */
+const paraItens = (itens: ItemOrcamentoPE[], linhas: LinhaOrcamentoPE[]): ItemForm[] =>
+  itens.length === 0
+    ? [{ ...ITEM_VAZIO, key: chave(), linhas: paraForm(linhas) }]
+    : itens.map((i, idx) => ({
+        key: chave(),
+        id: i.id,
+        descricao: i.descricao,
+        largura: medidaCampo(i.larguraCm),
+        altura: medidaCampo(i.alturaCm),
+        quantidade: formatQtd(i.quantidade),
+        observacao: i.observacao,
+        // Lines without item (should not happen after 0057) go to the first one.
+        linhas: paraForm(linhas.filter((l) => l.itemId === i.id || (idx === 0 && !l.itemId))),
+      }));
+
+const ITEM_VAZIO: Omit<ItemForm, "key"> = {
+  id: null,
+  descricao: "",
+  largura: "",
+  altura: "",
+  quantidade: "1",
+  observacao: "",
+  linhas: [],
+};
+
+/** Comparable form of the items (without the screen keys), to know if something changed. */
+const semChaves = (itens: ItemForm[]) =>
+  itens.map(({ key: _k, linhas, ...r }) => ({ ...r, l: linhas.map(({ key: _x, ...l }) => l) }));
+
+/** Item just added: the sheet opens on it after reloading. */
+let abrirItemId: string | null = null;
+
 const DICA_CAMADA: Partial<Record<CamadaOrcamento, string>> = {
   "Mão de obra": "Horas de cada setor",
   Deslocamento: "Combustível: km ida e volta · Pedágio: passagens",
@@ -117,11 +167,13 @@ const DICA_CAMADA: Partial<Record<CamadaOrcamento, string>> = {
 
 export function OrcamentoPlanilha({
   orcamento: o,
+  itens: itensSalvos,
   linhas: linhasSalvas,
   produtos,
   config,
 }: {
   orcamento: OrcamentoPE;
+  itens: ItemOrcamentoPE[];
   linhas: LinhaOrcamentoPE[];
   produtos: ProdutoEstoque[];
   config: OrcamentoConfig;
@@ -130,8 +182,26 @@ export function OrcamentoPlanilha({
   const run = useDataAction();
   const revisoes = useRevisoesOrcamentoPE(o.id);
   const veiculos = useRecursosOperacao().data?.veiculos ?? [];
-  const inicial = useMemo(() => paraForm(linhasSalvas), [linhasSalvas]);
-  const [linhas, setLinhas] = useState<Linha[]>(inicial);
+  // Before 0057 there are no items: the sheet is saved as one block of lines, as before.
+  const semItens = itensSalvos.length === 0;
+  const inicial = useMemo(() => paraItens(itensSalvos, linhasSalvas), [itensSalvos, linhasSalvas]);
+  const [itens, setItens] = useState<ItemForm[]>(inicial);
+  const [ativoKey, setAtivoKey] = useState(() => {
+    const k = inicial.find((i) => i.id !== null && i.id === abrirItemId)?.key;
+    abrirItemId = null;
+    return k ?? inicial[0]?.key ?? "";
+  });
+  const [tirando, setTirando] = useState(false);
+  // There is always at least one item (the last one cannot be taken out).
+  const ativo: ItemForm = itens.find((i) => i.key === ativoKey) ??
+    itens[0] ?? { ...ITEM_VAZIO, key: "" };
+  /** Lines of the item on screen. */
+  const linhas = ativo.linhas;
+  const todasLinhas = itens.flatMap((i) => i.linhas);
+  const setLinhas = (fn: (a: Linha[]) => Linha[]) =>
+    setItens((its) => its.map((i) => (i.key === ativo.key ? { ...i, linhas: fn(i.linhas) } : i)));
+  const setItem = (p: Partial<Omit<ItemForm, "key" | "linhas">>) =>
+    setItens((its) => its.map((i) => (i.key === ativo.key ? { ...i, ...p } : i)));
   const [cab, setCab] = useState<Cab>({
     cliente: o.cliente,
     informacoes: o.informacoes,
@@ -158,13 +228,13 @@ export function OrcamentoPlanilha({
   const combustivelMudou =
     editavel &&
     veiculos.length > 0 &&
-    linhas.some(
+    todasLinhas.some(
       (l) =>
         l.combustivel && l.veiculoId && Math.abs(valorDe(l) - (lerNumero(l.valor) ?? 0)) > 1e-4,
     );
   const alterado =
     combustivelMudou ||
-    JSON.stringify({ cab, l: linhas.map(({ key: _k, ...r }) => r) }) !==
+    JSON.stringify({ cab, i: semChaves(itens) }) !==
       JSON.stringify({
         cab: {
           cliente: o.cliente,
@@ -173,15 +243,25 @@ export function OrcamentoPlanilha({
           responsavel: o.responsavel,
           observacao: o.observacao,
         },
-        l: inicial.map(({ key: _k, ...r }) => r),
+        i: semChaves(inicial),
       });
 
-  const numeros = linhas.map((l) => ({
-    secao: l.secao,
-    quantidade: lerNumero(l.quantidade) ?? 0,
-    valorUnitario: valorDe(l),
-  }));
+  const numerosDe = (ls: Linha[]) =>
+    ls.map((l) => ({
+      secao: l.secao,
+      quantidade: lerNumero(l.quantidade) ?? 0,
+      valorUnitario: valorDe(l),
+    }));
+  const numeros = numerosDe(todasLinhas);
+  /** Whole orçamento (all items). */
   const t = totaisPlanilha(numeros, config);
+  /** Item on screen (layer totals). */
+  const tItem = totaisPlanilha(numerosDe(linhas), config);
+  const itemInvalido = itens.some(
+    (i) =>
+      [i.largura, i.altura].some((v) => v.trim() && !((lerNumero(v) ?? 0) > 0)) ||
+      (i.quantidade.trim() !== "" && !((lerNumero(i.quantidade) ?? 0) > 0)),
+  );
   const saldo = (id: string | null) =>
     id ? (produtos.find((p) => p.id === id)?.quantidade ?? null) : null;
   const preenchidas = numeros.filter((l) => l.quantidade > 0).length;
@@ -209,32 +289,67 @@ export function OrcamentoPlanilha({
       return [...a.slice(0, ultimo + 1), nova, ...a.slice(ultimo + 1)];
     });
 
+  const linhaInput = (l: Linha): LinhaOrcamentoInput => ({
+    secao: l.secao,
+    descricao: l.descricao.trim(),
+    unidade: l.unidade.trim() || "un",
+    quantidade: lerNumero(l.quantidade) ?? 0,
+    valorUnitario: valorDe(l),
+    produtoId: l.produtoId,
+    custoId: l.custoId,
+    veiculoId: l.combustivel ? l.veiculoId : null,
+    observacao: l.observacao.trim() || null,
+  });
+  const gravar = () =>
+    orcamentosPERepository.salvar(
+      o.id,
+      cab,
+      semItens
+        ? null
+        : itens.map((i) => ({
+            id: i.id,
+            descricao: i.descricao.trim(),
+            larguraCm: lerNumero(i.largura),
+            alturaCm: lerNumero(i.altura),
+            quantidade: lerNumero(i.quantidade) ?? 1,
+            observacao: i.observacao,
+            linhas: i.linhas.map(linhaInput),
+          })),
+      semItens ? (itens[0]?.linhas ?? []).map(linhaInput) : [],
+    );
+
   async function salvar() {
-    if (linhas.some((l) => !l.descricao.trim() || (l.combustivel && !l.veiculoId))) {
+    if (
+      itemInvalido ||
+      todasLinhas.some((l) => !l.descricao.trim() || (l.combustivel && !l.veiculoId))
+    ) {
       setSalvando(false);
       return;
     }
     setSalvando(true);
     await run(async () => {
-      await orcamentosPERepository.salvar(
-        o.id,
-        cab,
-        linhas.map((l) => ({
-          secao: l.secao,
-          descricao: l.descricao.trim(),
-          unidade: l.unidade.trim() || "un",
-          quantidade: lerNumero(l.quantidade) ?? 0,
-          valorUnitario: valorDe(l),
-          produtoId: l.produtoId,
-          custoId: l.custoId,
-          veiculoId: l.combustivel ? l.veiculoId : null,
-          observacao: l.observacao.trim() || null,
-        })),
-      );
+      await gravar();
       return true;
     }, "Orçamento salvo");
     setSalvando(false);
   }
+
+  /** Saves what is on screen (if changed) and adds an item with the standard scope. */
+  async function novoItem() {
+    setOcupado(true);
+    await run(async () => {
+      if (alterado) await gravar();
+      abrirItemId = await orcamentosPERepository.adicionarItem(o.id);
+      return true;
+    }, "Item adicionado com o escopo padrão");
+    setOcupado(false);
+  }
+  const tirarItem = () => {
+    const resto = itens.filter((i) => i.key !== ativo.key);
+    setItens(resto);
+    setAtivoKey(resto[0]?.key ?? "");
+    setTirando(false);
+  };
 
   async function acao(fn: () => Promise<unknown>, msg: string) {
     setOcupado(true);
@@ -249,9 +364,9 @@ export function OrcamentoPlanilha({
     }
   }
 
-  const vazias = linhas.filter((l) => !l.descricao.trim()).length;
-  const semVeiculo = linhas.filter((l) => l.combustivel && !l.veiculoId).length;
-  const veiculoSemCusto = linhas.filter(
+  const vazias = todasLinhas.filter((l) => !l.descricao.trim()).length;
+  const semVeiculo = todasLinhas.filter((l) => l.combustivel && !l.veiculoId).length;
+  const veiculoSemCusto = todasLinhas.filter(
     (l) =>
       l.combustivel &&
       l.veiculoId &&
@@ -392,7 +507,125 @@ export function OrcamentoPlanilha({
         </div>
       ) : null}
       {pedindo === "proposta" && (
-        <GerarProposta o={o} t={t} config={config} onClose={() => setPedindo(null)} />
+        <GerarProposta
+          o={o}
+          t={t}
+          config={config}
+          nItens={itens.length}
+          onClose={() => setPedindo(null)}
+        />
+      )}
+
+      {/* Itens do orçamento (0057): cada um com as suas camadas e o seu preço */}
+      {!semItens && (
+        <section className="space-y-3 rounded-2xl border bg-card p-3 shadow-sm">
+          <div className="flex flex-wrap items-stretch gap-2" role="tablist" aria-label="Itens">
+            {itens.map((it, idx) => (
+              <button
+                key={it.key}
+                type="button"
+                role="tab"
+                aria-selected={it.key === ativo.key}
+                onClick={() => {
+                  setAtivoKey(it.key);
+                  setTirando(false);
+                }}
+                className={cn(
+                  "min-w-[9rem] rounded-xl border px-3 py-2 text-left text-sm transition",
+                  it.key === ativo.key
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "hover:bg-muted",
+                )}
+              >
+                <span className="block text-2xs font-bold tracking-wide opacity-80">
+                  ITEM {idx + 1}
+                </span>
+                <span className="block max-w-[16rem] truncate font-semibold">
+                  {it.descricao.trim() || "Sem nome"}
+                </span>
+                <span className="block text-xs tabular-nums">
+                  {brl(totaisPlanilha(numerosDe(it.linhas), config).venda)}
+                </span>
+              </button>
+            ))}
+            {editavel && (
+              <Button
+                variant="outline"
+                className="h-auto min-h-14"
+                disabled={ocupado || salvando || itemInvalido || vazias > 0 || semVeiculo > 0}
+                title={alterado ? "Salva o que está na tela e põe um item novo" : undefined}
+                onClick={() => void novoItem()}
+              >
+                {ocupado ? <Loader2 className="animate-spin" /> : <Plus />}
+                Item
+              </Button>
+            )}
+          </div>
+          <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_6rem_auto]">
+            <div className="space-y-1">
+              <Label htmlFor="item-descricao" className="text-xs font-bold tracking-wide">
+                NOME DO ITEM {itens.length > 1 && "*"}
+              </Label>
+              <Input
+                id="item-descricao"
+                value={ativo.descricao}
+                disabled={!editavel}
+                placeholder="Ex.: Fachada ACM, Letreiro caixa, Totem"
+                className="font-semibold"
+                onChange={(e) => setItem({ descricao: e.target.value })}
+              />
+            </div>
+            {(
+              [
+                ["largura", "LARGURA (cm)"],
+                ["altura", "ALTURA (cm)"],
+                ["quantidade", "QTD"],
+              ] as const
+            ).map(([k, rotulo]) => (
+              <div key={k} className="space-y-1">
+                <Label htmlFor={`item-${k}`} className="text-xs font-bold tracking-wide">
+                  {rotulo}
+                </Label>
+                <Input
+                  id={`item-${k}`}
+                  inputMode="decimal"
+                  value={ativo[k]}
+                  disabled={!editavel}
+                  className="text-right tabular-nums"
+                  onChange={(e) => setItem({ [k]: e.target.value })}
+                />
+              </div>
+            ))}
+            {editavel && itens.length > 1 && (
+              <div className="flex gap-1">
+                {tirando ? (
+                  <>
+                    <Button variant="destructive" size="sm" onClick={tirarItem}>
+                      Tirar item
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setTirando(false)}>
+                      <X />
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Tirar este item"
+                    title="Tirar este item"
+                    onClick={() => setTirando(true)}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            As camadas abaixo são do item {itens.indexOf(ativo) + 1}. Na proposta, cada item vira
+            uma linha com o seu preço; na liberação de projetos, o Comercial escolhe estes itens.
+          </p>
+        </section>
       )}
 
       {/* Camadas */}
@@ -413,7 +646,7 @@ export function OrcamentoPlanilha({
                   <span className="text-xs font-normal opacity-80">{DICA_CAMADA[camada]}</span>
                 )}
               </h2>
-              <span className="text-lg font-bold tabular-nums">{brl(t.porCamada[camada])}</span>
+              <span className="text-lg font-bold tabular-nums">{brl(tItem.porCamada[camada])}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -479,7 +712,7 @@ export function OrcamentoPlanilha({
                     </td>
                     <td className="p-2">TOTAL</td>
                     <td />
-                    <td className="p-2 text-right tabular-nums">{brl(t.porCamada[camada])}</td>
+                    <td className="p-2 text-right tabular-nums">{brl(tItem.porCamada[camada])}</td>
                     <td colSpan={(material ? 2 : 1) + (editavel ? 1 : 0)} />
                   </tr>
                 </tfoot>
@@ -504,6 +737,23 @@ export function OrcamentoPlanilha({
             <dt>SOMATÓRIA FINAL</dt>
             <dd className="tabular-nums">{brl(t.custo)}</dd>
           </div>
+          {itens.length > 1 && (
+            <ul className="space-y-0.5 border-t border-primary-foreground/30 pt-2 text-xs opacity-90">
+              {itens.map((it, idx) => {
+                const ti = totaisPlanilha(numerosDe(it.linhas), config);
+                return (
+                  <li key={it.key} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      Item {idx + 1} · {it.descricao.trim() || "Sem nome"}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      custo {brl(ti.custo)} · venda {brl(ti.venda)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </dl>
         <dl className="space-y-1.5 text-sm">
           <div className="flex items-baseline justify-between gap-2 rounded-lg bg-primary-foreground px-3 py-2 text-primary">
@@ -567,6 +817,11 @@ export function OrcamentoPlanilha({
               <span className="font-semibold text-foreground">{brl(t.custo)}</span> · venda{" "}
               <span className="font-semibold text-foreground">{brl(t.venda)}</span>
             </span>
+            {itemInvalido && (
+              <span className="text-xs text-destructive">
+                medidas e quantidade do item precisam ser números maiores que zero
+              </span>
+            )}
             {vazias > 0 && (
               <span className="text-xs text-destructive">
                 {vazias} linha(s) sem material/descrição
@@ -590,7 +845,12 @@ export function OrcamentoPlanilha({
             <Button
               onClick={() => void salvar()}
               disabled={
-                salvando || !alterado || vazias > 0 || semVeiculo > 0 || veiculoSemCusto > 0
+                salvando ||
+                !alterado ||
+                itemInvalido ||
+                vazias > 0 ||
+                semVeiculo > 0 ||
+                veiculoSemCusto > 0
               }
             >
               {salvando ? <Loader2 className="animate-spin" /> : <Save />}
@@ -1001,11 +1261,13 @@ function GerarProposta({
   o,
   t,
   config,
+  nItens,
   onClose,
 }: {
   o: OrcamentoPE;
   t: ReturnType<typeof totaisPlanilha>;
   config: OrcamentoConfig;
+  nItens: number;
   onClose: () => void;
 }) {
   const run = useDataAction();
@@ -1049,6 +1311,11 @@ function GerarProposta({
       <h2 className="font-semibold">
         {nova ? "Gerar a proposta para o cliente" : "Atualizar a proposta"}
       </h2>
+      {nItens > 1 && (
+        <p className="text-sm text-muted-foreground">
+          A proposta terá {nItens} itens, um por item do orçamento, cada um com o seu preço.
+        </p>
+      )}
       <div className="grid gap-2 sm:grid-cols-3">
         {opcoes.map((op) => (
           <button

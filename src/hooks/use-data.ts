@@ -5,6 +5,7 @@ import {
   checklistRepository,
   fetchCurrentUser,
   liberacaoOpcoesRepository,
+  orcamentosParaLiberacao,
   lixeiraRepository,
   anexosRepository,
   briefingRepository,
@@ -73,6 +74,14 @@ export const useListasLiberacao = () => {
   });
   return { ...query, listas: resolverListas(query.data) };
 };
+
+/** Orçamentos fechados to link in a liberação de projetos, plus the one already linked (0057). */
+export const useOrcamentosParaLiberacao = (incluir: string | null, enabled = true) =>
+  useQuery({
+    queryKey: ["liberacoes", "orcamentos", incluir],
+    queryFn: () => orcamentosParaLiberacao(incluir),
+    enabled,
+  });
 
 export const useTodosEventosLiberacao = () =>
   useQuery({

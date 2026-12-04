@@ -383,6 +383,7 @@ export function emptyLiberacaoItem() {
     alturaCm: null,
     quantidade: null,
     localInstalacao: "",
+    orcamentoItemId: null,
   };
 }
 

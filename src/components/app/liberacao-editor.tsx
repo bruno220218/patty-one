@@ -1,7 +1,7 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Paperclip, Plus, Trash2 } from "lucide-react";
-import { usePedidosAbertos } from "@/hooks/use-data";
+import { useOrcamentosParaLiberacao, usePedidosAbertos } from "@/hooks/use-data";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { WrapField } from "@/components/app/wrap-field";
@@ -16,10 +16,12 @@ import {
   onlyDigits,
   splitMultiplos,
   parseCm,
+  rotuloOrcamento,
   type LiberacaoInput,
   type LiberacaoItem,
   type ListasLiberacao,
   type MotivoSemPedido,
+  type OrcamentoParaLiberacao,
 } from "@/lib/data";
 import { formatDateOnly } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,17 @@ type TextField =
 
 const numText = (n: number | null) =>
   n === null ? "" : n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+/** "Nº 01 · DEZEMBRO/2026 · Cliente Patty" */
+const rotuloOrcamentoLib = (o: OrcamentoParaLiberacao) =>
+  `${rotuloOrcamento(o)}/${o.ano}${o.cliente ? ` · ${o.cliente}` : ""}`;
+
+/** "Item 1 · Fachada ACM (500 x 100 cm)" */
+const rotuloItemOrcamento = (i: OrcamentoParaLiberacao["itens"][number]) =>
+  `Item ${i.ordem} · ${i.descricao}` +
+  (i.larguraCm !== null && i.alturaCm !== null
+    ? ` (${numText(i.larguraCm)} x ${numText(i.alturaCm)} cm)`
+    : "");
 
 let keySeq = 0;
 const nextKey = () => `item-${++keySeq}`;
@@ -150,6 +163,10 @@ export function LiberacaoEditor({
   }));
   const [vendaId, setVendaId] = useState(initial.vendaId ?? "");
   const [motivo, setMotivo] = useState<MotivoSemPedido | "">(initial.motivoSemPedido);
+  // Projetos: the orçamento fechado this liberação comes from; its items fill the rows (0057).
+  const [orcamentoId, setOrcamentoId] = useState(initial.orcamentoId ?? "");
+  const orcamentos = useOrcamentosParaLiberacao(initial.orcamentoId ?? null, projeto);
+  const orcamentoAtual = orcamentos.data?.find((o) => o.id === orcamentoId) ?? null;
   // The pedido can be picked here (e.g. an Urgência that gets its pedido later).
   const pedidos = usePedidosAbertos(!readOnly);
   const pedidoAtual = pedidos.data?.find((p) => p.id === vendaId);
@@ -163,6 +180,19 @@ export function LiberacaoEditor({
   });
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+
+  /** The orçamento whose proposta became this pedido, if any. */
+  const orcamentoDoPedido = (pedidoId: string) =>
+    pedidoId ? orcamentos.data?.find((o) => o.pedidoId === pedidoId) : undefined;
+  // A new liberação opened from a pedido: suggest its orçamento once the list loads.
+  const sugeriu = useRef(false);
+  useEffect(() => {
+    if (sugeriu.current || readOnly || !projeto || initial.orcamentoId || !orcamentos.data) return;
+    sugeriu.current = true;
+    const o = orcamentoDoPedido(vendaId);
+    if (o && !orcamentoId) setOrcamentoId(o.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orcamentos.data]);
 
   // Warn before closing the tab with unsaved changes.
   useEffect(() => {
@@ -189,6 +219,47 @@ export function LiberacaoEditor({
   const removeItem = (key: string) => {
     setItems((rows) => rows.filter((i) => i.key !== key));
     setDirty(true);
+  };
+
+  const escolherOrcamento = (id: string) => {
+    const o = orcamentos.data?.find((x) => x.id === id);
+    setOrcamentoId(id);
+    // Rows linked to another orçamento lose the link (the text they got stays).
+    setItems((rows) =>
+      rows.map((i) =>
+        i.orcamentoItemId && !o?.itens.some((x) => x.id === i.orcamentoItemId)
+          ? { ...i, orcamentoItemId: null }
+          : i,
+      ),
+    );
+    if (o) {
+      setHeader((h) => ({
+        ...h,
+        cliente: h.cliente.trim() ? h.cliente : o.cliente,
+        endereco: h.endereco.trim() ? h.endereco : o.endereco,
+      }));
+      if (!vendaId && o.pedidoId && pedidos.data?.some((p) => p.id === o.pedidoId)) {
+        setVendaId(o.pedidoId);
+      }
+    }
+    setDirty(true);
+    setError(null);
+  };
+  /** Picking an item of the orçamento fills serviço, size and quantity (still editable). */
+  const escolherItemOrcamento = (key: string, itemId: string) => {
+    const it = orcamentoAtual?.itens.find((x) => x.id === itemId);
+    if (!it || !orcamentoAtual) {
+      updateItem(key, { orcamentoItemId: null, referencia: "" });
+      return;
+    }
+    updateItem(key, {
+      orcamentoItemId: it.id,
+      referencia: `Nº ${String(orcamentoAtual.numero).padStart(2, "0")} · Item ${it.ordem}`,
+      servico: it.descricao,
+      largura: numText(it.larguraCm),
+      altura: numText(it.alturaCm),
+      qtd: String(Math.max(1, Math.round(it.quantidade))),
+    });
   };
 
   const submit = (e: FormEvent) => {
@@ -228,6 +299,7 @@ export function LiberacaoEditor({
         alturaCm,
         quantidade,
         localInstalacao: i.localInstalacao,
+        orcamentoItemId: projeto && orcamentoId ? i.orcamentoItemId : null,
       });
     }
     setDirty(false);
@@ -235,6 +307,7 @@ export function LiberacaoEditor({
       modelo: initial.modelo,
       vendaId: vendaId || null,
       motivoSemPedido: vendaId ? "" : motivo,
+      orcamentoId: projeto && orcamentoId ? orcamentoId : null,
       numero,
       cliente: header.cliente,
       responsavel: header.responsavel,
@@ -252,6 +325,15 @@ export function LiberacaoEditor({
       itens,
     });
   };
+
+  // Orçamentos of the client typed in the header come first.
+  const clienteChave = header.cliente.trim().toLowerCase();
+  const orcamentosOrdenados = [...(orcamentos.data ?? [])].sort(
+    (a, b) =>
+      Number(Boolean(clienteChave) && b.cliente.toLowerCase().includes(clienteChave)) -
+      Number(Boolean(clienteChave) && a.cliente.toLowerCase().includes(clienteChave)),
+  );
+  const ligaItens = projeto && !readOnly && orcamentoAtual !== null;
 
   const filled = items.filter((i) => !draftIsBlank(i));
   const rows = readOnly ? filled : items;
@@ -390,6 +472,9 @@ export function LiberacaoEditor({
                       const p = pedidos.data?.find((x) => x.id === e.target.value);
                       setVendaId(e.target.value);
                       if (p && !header.cliente.trim()) set("cliente")(p.clienteNome);
+                      const o =
+                        projeto && !orcamentoId ? orcamentoDoPedido(e.target.value) : undefined;
+                      if (o) escolherOrcamento(o.id);
                       setDirty(true);
                       setError(null);
                     }}
@@ -436,6 +521,33 @@ export function LiberacaoEditor({
                 </HeaderField>
               )}
             </div>
+            {projeto && (
+              <HeaderField label="Orçamento" htmlFor={id("orcamento")}>
+                {readOnly ? (
+                  <ReadValue
+                    id={id("orcamento")}
+                    value={orcamentoAtual ? rotuloOrcamentoLib(orcamentoAtual) : ""}
+                  />
+                ) : (
+                  <select
+                    id={id("orcamento")}
+                    value={orcamentoId}
+                    disabled={orcamentos.isPending}
+                    onChange={(e) => escolherOrcamento(e.target.value)}
+                    className={cn(cellInput, "h-full min-h-9 cursor-pointer px-2")}
+                  >
+                    <option value="">
+                      {orcamentos.isPending ? "Carregando…" : "Sem orçamento"}
+                    </option>
+                    {orcamentosOrdenados.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {rotuloOrcamentoLib(o)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </HeaderField>
+            )}
             <HeaderField label="Cliente *" htmlFor={id("cliente")}>
               {text("cliente")}
             </HeaderField>
@@ -590,7 +702,24 @@ export function LiberacaoEditor({
                 return (
                   <tr key={item.key} className="align-top">
                     <td className="border border-border bg-secondary/50">
-                      {cellText("referencia")}
+                      {ligaItens ? (
+                        <select
+                          value={item.orcamentoItemId ?? ""}
+                          aria-label={label("Item do orçamento")}
+                          title={item.referencia}
+                          onChange={(e) => escolherItemOrcamento(item.key, e.target.value)}
+                          className={cn(cellInput, "cursor-pointer px-1 text-xs")}
+                        >
+                          <option value="">{item.referencia || "Selecione o item"}</option>
+                          {(orcamentoAtual?.itens ?? []).map((it) => (
+                            <option key={it.id} value={it.id}>
+                              {rotuloItemOrcamento(it)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        cellText("referencia")
+                      )}
                     </td>
                     {itemColumns.map((c) => (
                       <td key={c.field} className="border border-border">

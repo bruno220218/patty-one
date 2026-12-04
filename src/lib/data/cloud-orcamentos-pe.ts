@@ -25,9 +25,22 @@ export interface OrcamentoPE {
   updatedAt: string;
 }
 
+/** One item of the orçamento (0057): "Item 1 · Fachada ACM 500 x 100 cm", with its own lines. */
+export interface ItemOrcamentoPE {
+  id: string;
+  ordem: number;
+  descricao: string;
+  larguraCm: number | null;
+  alturaCm: number | null;
+  quantidade: number;
+  observacao: string;
+}
+
 /** One line of the sheet (material, service, mão de obra or deslocamento). */
 export interface LinhaOrcamentoPE {
   id: string;
+  /** Item it belongs to (0057); null before the migration. */
+  itemId: string | null;
   secao: string;
   ordem: number;
   descricao: string;
@@ -55,7 +68,17 @@ export interface RevisaoPE {
   ajusteMotivo: string | null;
 }
 
-export type LinhaOrcamentoInput = Omit<LinhaOrcamentoPE, "id" | "ordem">;
+export type LinhaOrcamentoInput = Omit<LinhaOrcamentoPE, "id" | "ordem" | "itemId">;
+/** An item to save: id null = new; items left out are deleted. */
+export interface ItemOrcamentoInput {
+  id: string | null;
+  descricao: string;
+  larguraCm: number | null;
+  alturaCm: number | null;
+  quantidade: number;
+  observacao: string;
+  linhas: LinhaOrcamentoInput[];
+}
 export interface CabecalhoOrcamentoInput {
   cliente: string;
   informacoes: string;
@@ -96,8 +119,21 @@ const orcamentoDaLinha = (r: Row): OrcamentoPE => ({
   updatedAt: s(r["updated_at"]),
 });
 
+const nn = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+
+const itemDaLinha = (r: Row): ItemOrcamentoPE => ({
+  id: s(r["id"]),
+  ordem: n(r["ordem"]),
+  descricao: s(r["descricao"]),
+  larguraCm: nn(r["largura_cm"]),
+  alturaCm: nn(r["altura_cm"]),
+  quantidade: n(r["quantidade"]) || 1,
+  observacao: s(r["observacao"]),
+});
+
 const linhaDaLinha = (r: Row): LinhaOrcamentoPE => ({
   id: s(r["id"]),
+  itemId: sn(r["item_id"]),
   secao: s(r["secao"]),
   ordem: n(r["ordem"]),
   descricao: s(r["descricao"]),
@@ -138,12 +174,25 @@ export const orcamentosPERepository = {
     }));
   },
 
-  async um(id: string): Promise<{ orcamento: OrcamentoPE; linhas: LinhaOrcamentoPE[] } | null> {
-    const { data, error } = await pub
+  /** The sheet with its items (empty before 0057: then the lines have no item). */
+  async um(id: string): Promise<{
+    orcamento: OrcamentoPE;
+    itens: ItemOrcamentoPE[];
+    linhas: LinhaOrcamentoPE[];
+  } | null> {
+    let { data, error } = await pub
       .from("orcamentos")
-      .select("*, orcamentos_linhas(*)")
+      .select("*, orcamentos_linhas(*), orcamentos_itens(*)")
       .eq("id", id)
       .maybeSingle();
+    if (error) {
+      // Before 0057 there is no orcamentos_itens: read as before.
+      ({ data, error } = await pub
+        .from("orcamentos")
+        .select("*, orcamentos_linhas(*)")
+        .eq("id", id)
+        .maybeSingle());
+    }
     if (error) {
       if (ausente(error)) return null;
       throw erro(error);
@@ -152,6 +201,9 @@ export const orcamentosPERepository = {
     const r = data as Row;
     return {
       orcamento: orcamentoDaLinha(r),
+      itens: ((r["orcamentos_itens"] as Row[] | null) ?? [])
+        .map(itemDaLinha)
+        .sort((a, b) => a.ordem - b.ordem),
       linhas: ((r["orcamentos_linhas"] as Row[] | null) ?? []).map(linhaDaLinha),
     };
   },
@@ -201,29 +253,55 @@ export const orcamentosPERepository = {
     return data as string;
   },
 
+  /**
+   * Header + items with their lines (0057). `itens` null = sheet read before 0057: sends only
+   * the lines, as before.
+   */
   async salvar(
     id: string,
     cab: CabecalhoOrcamentoInput,
-    linhas: LinhaOrcamentoInput[],
+    itens: ItemOrcamentoInput[] | null,
+    linhasSemItem: LinhaOrcamentoInput[] = [],
   ): Promise<void> {
+    const linha = (l: LinhaOrcamentoInput) => ({
+      secao: l.secao,
+      descricao: l.descricao,
+      unidade: l.unidade,
+      quantidade: l.quantidade,
+      valor_unitario: l.valorUnitario,
+      produto_id: l.produtoId,
+      custo_id: l.custoId,
+      veiculo_id: l.veiculoId,
+      observacao: l.observacao,
+    });
     const { error } = await pub.rpc("salvar_orcamento_pe", {
       _id: id,
-      _dados: {
-        ...cab,
-        linhas: linhas.map((l) => ({
-          secao: l.secao,
-          descricao: l.descricao,
-          unidade: l.unidade,
-          quantidade: l.quantidade,
-          valor_unitario: l.valorUnitario,
-          produto_id: l.produtoId,
-          custo_id: l.custoId,
-          veiculo_id: l.veiculoId,
-          observacao: l.observacao,
-        })),
-      },
+      _dados: itens
+        ? {
+            ...cab,
+            itens: itens.map((i) => ({
+              id: i.id,
+              descricao: i.descricao,
+              largura_cm: i.larguraCm,
+              altura_cm: i.alturaCm,
+              quantidade: i.quantidade,
+              observacao: i.observacao,
+              linhas: i.linhas.map(linha),
+            })),
+          }
+        : { ...cab, linhas: linhasSemItem.map(linha) },
     });
     if (error) throw erro(error);
+  },
+
+  /** New item at the end with the standard scope (0057). Returns its id. */
+  async adicionarItem(id: string, descricao = ""): Promise<string> {
+    const { data, error } = await pub.rpc("adicionar_item_orcamento_pe", {
+      _id: id,
+      _descricao: descricao,
+    });
+    if (error) throw erro(error);
+    return data as string;
   },
 
   async enviar(id: string): Promise<number> {

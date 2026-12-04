@@ -20,10 +20,29 @@ const db = supabase as unknown as SupabaseClient;
 const SELECT = `id, modelo, numero, cliente, responsavel, contato, endereco, projetista, vendedor,
   classificacao_venda, data_liberacao, data_entrega, bissemana, ponto_energia, horario_instalacao,
   observacoes, status, enviada_em, motivo_reprovacao, decidido_por_nome, decidido_em, project_id,
-  venda_id, cadastro_id, motivo_sem_pedido, vendas(numero),
+  venda_id, cadastro_id, motivo_sem_pedido, orcamento_id, vendas(numero),
   created_at, updated_at,
   liberacao_itens(id, position, referencia, servico, insumos, acabamento, instalacao, detalhes,
-    largura_cm, altura_cm, quantidade, local_instalacao)`;
+    largura_cm, altura_cm, quantidade, local_instalacao, orcamento_item_id)`;
+
+// Before migration 0057 the orçamento columns do not exist: read and write without them.
+const SELECT_SEM_ORCAMENTO = SELECT.replace(" orcamento_id,", "").replace(
+  ", orcamento_item_id",
+  "",
+);
+let comOrcamento = true;
+const semColunaOrcamento = (e: { code?: string; message?: string }) =>
+  (e.code === "42703" || e.code === "PGRST204") && /orcamento/.test(e.message ?? "");
+
+type Lida = { data: unknown; error: { code?: string; message: string } | null };
+async function lerLiberacoes(consulta: (select: string) => PromiseLike<Lida>): Promise<Lida> {
+  if (comOrcamento) {
+    const r = await consulta(SELECT);
+    if (!r.error || !semColunaOrcamento(r.error)) return r;
+    comOrcamento = false;
+  }
+  return consulta(SELECT_SEM_ORCAMENTO);
+}
 
 interface ItemRow {
   id: string;
@@ -38,6 +57,7 @@ interface ItemRow {
   altura_cm: number | string | null;
   quantidade: number | string | null;
   local_instalacao: string;
+  orcamento_item_id?: string | null;
 }
 
 interface Row {
@@ -66,6 +86,7 @@ interface Row {
   venda_id: string | null;
   cadastro_id: string | null;
   motivo_sem_pedido: MotivoSemPedido | "";
+  orcamento_id?: string | null;
   vendas: { numero: number } | { numero: number }[] | null;
   created_at: string;
   updated_at: string;
@@ -101,6 +122,7 @@ function toLiberacao(row: Row): Liberacao {
     vendaId: row.venda_id,
     cadastroId: row.cadastro_id,
     motivoSemPedido: row.motivo_sem_pedido ?? "",
+    orcamentoId: row.orcamento_id ?? null,
     pedidoNumero: (Array.isArray(row.vendas) ? row.vendas[0] : row.vendas)?.numero ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -118,6 +140,7 @@ function toLiberacao(row: Row): Liberacao {
         alturaCm: num(i.altura_cm),
         quantidade: num(i.quantidade),
         localInstalacao: i.local_instalacao,
+        orcamentoItemId: i.orcamento_item_id ?? null,
       })),
   };
 }
@@ -144,6 +167,7 @@ function headerRow(input: LiberacaoInput) {
     observacoes: input.observacoes.trim(),
   };
   if (input.numero !== null) row["numero"] = input.numero;
+  if (comOrcamento) row["orcamento_id"] = projeto ? input.orcamentoId : null;
   return row;
 }
 
@@ -186,6 +210,7 @@ async function saveItems(liberacaoId: string, itens: LiberacaoItem[]): Promise<v
     altura_cm: i.alturaCm,
     quantidade: i.quantidade,
     local_instalacao: i.localInstalacao.trim(),
+    ...(comOrcamento ? { orcamento_item_id: i.orcamentoItemId } : {}),
   }));
   const existing = rows.filter((r) => "id" in r);
   const fresh = rows.filter((r) => !("id" in r));
@@ -201,16 +226,17 @@ async function saveItems(liberacaoId: string, itens: LiberacaoItem[]): Promise<v
 
 export const cloudLiberacaoRepository: LiberacaoRepository = {
   async list() {
-    const { data, error } = await db
-      .from("liberacoes")
-      .select(SELECT)
-      .order("numero", { ascending: false });
+    const { data, error } = await lerLiberacoes((sel) =>
+      db.from("liberacoes").select(sel).order("numero", { ascending: false }),
+    );
     if (error) throw friendly(error);
     return ((data ?? []) as Row[]).map(toLiberacao);
   },
 
   async get(id) {
-    const { data, error } = await db.from("liberacoes").select(SELECT).eq("id", id).maybeSingle();
+    const { data, error } = await lerLiberacoes((sel) =>
+      db.from("liberacoes").select(sel).eq("id", id).maybeSingle(),
+    );
     if (error) throw friendly(error);
     return data ? toLiberacao(data as Row) : null;
   },
@@ -322,3 +348,57 @@ export const cloudLiberacaoRepository: LiberacaoRepository = {
     if (error) throw friendly(error);
   },
 };
+
+/** An orçamento fechado pela Gestão to pick in a liberação de projetos (no costs; migration 0057). */
+export interface OrcamentoParaLiberacao {
+  id: string;
+  numero: number;
+  mes: number;
+  ano: number;
+  cliente: string;
+  endereco: string;
+  situacao: string;
+  /** Pedido born from the orçamento's proposta, if any. */
+  pedidoId: string | null;
+  itens: {
+    id: string;
+    ordem: number;
+    descricao: string;
+    larguraCm: number | null;
+    alturaCm: number | null;
+    quantidade: number;
+  }[];
+}
+
+/**
+ * Closed orçamentos (for those who edit liberações) plus `incluir` (the one already linked, for
+ * anyone). Empty when migration 0057 isn't applied yet.
+ */
+export async function orcamentosParaLiberacao(
+  incluir: string | null,
+): Promise<OrcamentoParaLiberacao[]> {
+  const { data, error } = await db.rpc("orcamentos_para_liberacao", { _incluir: incluir });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return [];
+    throw friendly(error);
+  }
+  type R = Record<string, unknown>;
+  return ((data ?? []) as R[]).map((o) => ({
+    id: String(o["id"]),
+    numero: Number(o["numero"]),
+    mes: Number(o["mes"]),
+    ano: Number(o["ano"]),
+    cliente: String(o["cliente"] ?? ""),
+    endereco: String(o["endereco"] ?? ""),
+    situacao: String(o["situacao"] ?? ""),
+    pedidoId: (o["pedido_id"] as string | null) ?? null,
+    itens: ((o["itens"] as R[] | null) ?? []).map((i) => ({
+      id: String(i["id"]),
+      ordem: Number(i["ordem"]),
+      descricao: String(i["descricao"] ?? ""),
+      larguraCm: num(i["largura_cm"] as number | string | null),
+      alturaCm: num(i["altura_cm"] as number | string | null),
+      quantidade: Number(i["quantidade"] ?? 1),
+    })),
+  }));
+}

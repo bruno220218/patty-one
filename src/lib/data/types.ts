@@ -143,6 +143,8 @@ export interface LiberacaoItem {
   alturaCm: number | null;
   quantidade: number | null;
   localInstalacao: string;
+  /** Projetos: the item of the linked orçamento this row is (migration 0057); null otherwise. */
+  orcamentoItemId: string | null;
 }
 
 /** Why a liberação goes to production without a pedido (required on new ones since 0032). */
@@ -155,6 +157,8 @@ export interface LiberacaoInput {
   vendaId: string | null;
   /** Required when there is no pedido; "" on old liberações and on those with a pedido. */
   motivoSemPedido: MotivoSemPedido | "";
+  /** Projetos: orçamento fechado pela Gestão this liberação comes from (migration 0057). */
+  orcamentoId: string | null;
   numero: number | null;
   cliente: string;
   responsavel: string;
