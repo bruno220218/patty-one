@@ -1,19 +1,19 @@
--- Liberações nº 02 a 08 da planilha "12 - LIBERAÇÃO - DEZEMBRO" → Patty One
---   Mídia e impressões: 02 Os Calouros · 03 UNEC · 04 Montbros · 06 Aliar · 08 Som Mais Projeção
+-- Liberações nº 01 a 08 da planilha "12 - LIBERAÇÃO - DEZEMBRO" → Patty One
+--   Mídia e impressões: 01 BYD · 02 Os Calouros · 03 UNEC · 04 Montbros · 06 Aliar · 08 Som Mais Projeção
 --   Projetos especiais: 05 Tríade (Shopping Vale do Aço) · 07 Muniz (doação)
--- Mesmo jeito da nº 01: cada uma é ligada ao pedido do cliente e entra na fila do PCP em seu nome.
+-- Cada uma é ligada ao pedido do cliente e entra na fila do PCP em seu nome.
 -- Ligar o pedido cria sozinho uma ordem de produção por item do pedido. Cada pedido aceita uma
 -- liberação só.
 --
 -- Rode no SQL Editor do Supabase, em DUAS partes:
 --   PARTE 1 só lê: para cada liberação, os pedidos do cliente e se já têm liberação.
---   PARTE 2 grava as 7 de uma vez. Se alguma não tiver exatamente um pedido apto, NADA é gravado
+--   PARTE 2 grava as 8 de uma vez. Se alguma não tiver exatamente um pedido apto, NADA é gravado
 --           e o erro diz qual ajustar: ponha o número do pedido em "pedido", ou um motivo em
 --           "motivo" (Garantia, Retrabalho, Interno ou Urgência) para lançar sem pedido.
 
 -- ============================== PARTE 1 (só leitura) ==============================
 with busca(lib, termo) as (values
-  ('02', '%calouros%'), ('03', '%unec%'), ('04', '%montbros%'), ('05', '%tr_ade%'),
+  ('01', '%byd%'), ('02', '%calouros%'), ('03', '%unec%'), ('04', '%montbros%'), ('05', '%tr_ade%'),
   ('06', '%aliar%'), ('07', '%muniz%'), ('08', '%som mais%'))
 select b.lib as liberacao_planilha, v.numero as pedido, v.status, v.vendedor, c.nome as cliente,
        v.created_at::date as criado,
@@ -30,6 +30,14 @@ declare
   _email text := 'SEU_EMAIL_AQUI';  -- troque pelo e-mail do seu login (autor das liberações)
   -- Uma linha por liberação. "pedido": null = usa o único pedido apto do cliente.
   _libs jsonb := $j$[
+    {"planilha": "01", "termo": "%byd%", "pedido": null, "motivo": null,
+     "modelo": "midia", "cliente": "BYD", "projetista": "BRUNO", "vendedor": "ELIZETE",
+     "data_liberacao": "2026-12-01", "data_entrega": null, "classificacao": "PADRÃO", "bissemana": "50ª",
+     "endereco": "", "observacoes": "", "horario": "",
+     "itens": [
+       {"ref": "", "servico": "RETOQUE EM OUTDOOR", "insumos": "ADESIVO IMPRESSO BRILHO", "acabamento": "",
+        "instalacao": "", "detalhes": "", "largura": 71, "altura": 30, "qtd": 2,
+        "local": "RETOQUE EM ADESIVO NA COR DA LONA PARA 2 UNIDADES QUE AINDA ESTÃO NA PRODUÇÃO."}]},
     {"planilha": "02", "termo": "%calouros%", "pedido": null, "motivo": null,
      "modelo": "midia", "cliente": "OS CALOUROS", "projetista": "VEIO PRONTO", "vendedor": "LAILA",
      "data_liberacao": "2026-12-01", "data_entrega": "2026-12-03", "classificacao": "", "bissemana": "",
@@ -128,7 +136,7 @@ begin
     raise exception 'Este usuário não tem função Comercial/Gestão para criar liberações.';
   end if;
 
-  -- 1º confere tudo; só grava se as 7 estiverem certas.
+  -- 1º confere tudo; só grava se as 8 estiverem certas.
   for _l in select * from jsonb_array_elements(_libs) loop
     if exists (select 1 from public.liberacoes
                 where cliente = _l->>'cliente' and data_liberacao = (_l->>'data_liberacao')::date) then
