@@ -35,10 +35,9 @@ begin
   end loop;
   if _erros <> '' then raise exception 'Nada foi gravado:%', _erros; end if;
 
-  -- Contador de números nunca atrás do maior número que já existe.
+  -- Contador = maior número que existe (números gastos em tentativas desfeitas não contam).
   perform setval('public.liberacoes_numero_seq',
-    greatest(coalesce((select max(numero) from public.liberacoes), 1),
-             (select last_value from public.liberacoes_numero_seq)));
+    coalesce((select max(numero) from public.liberacoes), 1));
 
   for _l in select * from jsonb_array_elements(_libs) loop
     insert into public.liberacoes
