@@ -81,7 +81,7 @@ const toPonto = (r: Row): PontoMidia => ({
   updatedAt: txt(r["updated_at"]),
 });
 
-// "*" so the page keeps working before migration 0059 (proprietário, impressão, estrutura) is run.
+// "*" so the page keeps working before migration 0060 (proprietário, impressão, estrutura) is run.
 const COLUNAS_PONTO = "*, tipos_midia(nome)";
 
 /** Values the form sends (the SIGE columns are never sent). */
@@ -109,7 +109,7 @@ function linhaDoForm(f: PontoForm) {
     altura: medida(f.altura),
     status: f.status,
     observacao: f.observacao.trim() || null,
-    // Sent only when filled, so saving works before migration 0059 is run.
+    // Sent only when filled, so saving works before migration 0060 is run.
     ...(f.proprietario.trim() || f.tamanhoImpressao.trim() || f.estrutura.trim()
       ? {
           proprietario: f.proprietario.trim() || null,
