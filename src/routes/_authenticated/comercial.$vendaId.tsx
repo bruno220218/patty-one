@@ -27,7 +27,13 @@ import { PrazoPedidoSection } from "@/components/app/prazo-pedido";
 import { VinculosBriefingVisita } from "@/components/app/vinculos-briefing-visita";
 import { ListaMaterialVenda } from "@/components/app/estoque-lista-material";
 import { FluxoOrcamento } from "@/components/app/orcamento-fluxo";
-import { useCurrentUser, useDataAction, useEmpresas, useVenda } from "@/hooks/use-data";
+import {
+  useCurrentUser,
+  useDataAction,
+  useEmpresas,
+  useListasLiberacao,
+  useVenda,
+} from "@/hooks/use-data";
 import {
   brl,
   calcDoItem,
@@ -38,6 +44,7 @@ import {
   dataBR,
   itemVazio,
   NOME_TIPO_VENDA,
+  opcoesVendedor,
   orcamentoTravado,
   parseValor,
   podeGerarPedido,
@@ -159,6 +166,9 @@ function Editor({
   const editaItens = podeEditarItensVenda(me, podeVender, tipo, sitOrcamento);
   const itensBloqueados = !editaItens || travado;
   const [f, setF] = useState<Form>(() => formDoDoc(tipo, doc));
+  // Vendedores: the same editable list as the liberação (Gestão › Listas da liberação).
+  const { listas } = useListasLiberacao();
+  const vendedores = opcoesVendedor(listas.vendedores, f.vendedor);
   const [salvando, setSalvando] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [confirmarPedido, setConfirmarPedido] = useState(false);
@@ -368,12 +378,20 @@ function Editor({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="vendedor">Vendedor</Label>
-          <Input
+          <select
             id="vendedor"
+            className={selectClass}
             value={f.vendedor}
             disabled={bloqueado}
             onChange={(e) => set({ vendedor: e.target.value })}
-          />
+          >
+            <option value="">Selecione</option>
+            {vendedores.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="status">Situação</Label>

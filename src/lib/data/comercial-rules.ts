@@ -246,3 +246,10 @@ export function prepararHistoricoSige(
 export function ultimoPrazo(prazos: { status: string; prazo: string | null }[]): string | null {
   return prazos.filter((p) => p.status === "respondido" && p.prazo).at(-1)?.prazo ?? null;
 }
+
+/** The list of sellers, keeping a name already saved that is no longer on it. */
+export function opcoesVendedor(lista: string[], atual: string): string[] {
+  // Exact match: the select only shows a value that equals one of its options.
+  if (!atual || lista.includes(atual)) return lista;
+  return [atual, ...lista];
+}

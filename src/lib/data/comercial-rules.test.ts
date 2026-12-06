@@ -4,6 +4,7 @@ import {
   dataSige,
   itemVazio,
   moedaSige,
+  opcoesVendedor,
   parseValor,
   podeGerarPedido,
   prepararHistoricoSige,
@@ -153,5 +154,17 @@ describe("ultimoPrazo", () => {
         { status: "aguardando", prazo: null },
       ]),
     ).toBe("2026-12-20");
+  });
+});
+
+describe("opcoesVendedor", () => {
+  const lista = ["ELIZETE", "MEIRE"];
+  it("returns the list when nothing is chosen or the name is on it", () => {
+    expect(opcoesVendedor(lista, "")).toEqual(lista);
+    expect(opcoesVendedor(lista, "MEIRE")).toEqual(lista);
+  });
+  it("keeps a saved name that is not on the list", () => {
+    expect(opcoesVendedor(lista, "Douglas")).toEqual(["Douglas", "ELIZETE", "MEIRE"]);
+    expect(opcoesVendedor(lista, "meire")).toEqual(["meire", "ELIZETE", "MEIRE"]);
   });
 });
