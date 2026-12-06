@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CalendarRange,
   CheckCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -15,6 +16,7 @@ import {
   MapPin,
   Plus,
   Send,
+  TriangleAlert,
   Truck,
   UsersRound,
 } from "lucide-react";
@@ -41,6 +43,7 @@ import { ArrastarProvider, useAlvoArrasto, useArrastavel } from "@/components/ap
 import { useCurrentUser, useDataAction, useProgramacaoSemana, useSetores } from "@/hooks/use-data";
 import {
   adicionarDias,
+  avisosDaProgramacao,
   canExecutarOperacao,
   canGerirOperacao,
   dataCurtaBR,
@@ -70,6 +73,7 @@ import {
   type Recursos,
   type ServicoProgramado,
   type ItemAProgramar,
+  type AvisoProgramacao,
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
@@ -146,7 +150,25 @@ function QuadroPage() {
     () => (dados ? itensAProgramar(dados.ordensAProgramar, dados.liberacoesAProgramar) : []),
     [dados],
   );
-  const servicoAberto = aberto && dados?.itens.find((s) => s.id === aberto.id);
+  const servicoAberto =
+    aberto &&
+    (dados?.itens.find((s) => s.id === aberto.id) ??
+      dados?.semBaixa.find((s) => s.id === aberto.id));
+  const avisos = useMemo(
+    () =>
+      dados
+        ? avisosDaProgramacao(
+            {
+              itens: dados.itens,
+              semBaixa: dados.semBaixa,
+              aProgramar: itens,
+              prazos: dados.prazos,
+            },
+            hoje,
+          )
+        : [],
+    [dados, itens, hoje],
+  );
 
   async function programarDireto(item: Item, data: string, equipe: Equipe) {
     if (!dados) return;
@@ -301,6 +323,20 @@ function QuadroPage() {
           />
         ) : (
           <ArrastarProvider<Arrastado> onSoltar={soltar}>
+            <AvisosPainel
+              avisos={avisos}
+              onServico={setAberto}
+              onItem={
+                podeGerir
+                  ? (item) =>
+                      setProgramar({
+                        chave: item.chave,
+                        data: dias.includes(hoje) ? hoje : inicio,
+                        equipeId: ultimaEquipe,
+                      })
+                  : undefined
+              }
+            />
             {search.modo === "pipeline" ? (
               <Pipeline
                 dados={dados}
@@ -606,6 +642,103 @@ function CartaoItem({
         </div>
       </div>
     </div>
+  );
+}
+
+const MAX_NO_AVISO = 8;
+
+/** Late, unfinished and at-risk work at the top of the board; tap an entry to act on it. */
+function AvisosPainel({
+  avisos,
+  onServico,
+  onItem,
+}: {
+  avisos: AvisoProgramacao<ServicoProgramado, Item>[];
+  onServico: (s: ServicoProgramado) => void;
+  onItem: ((item: Item) => void) | undefined;
+}) {
+  const [aberto, setAberto] = useState<string | null>(null);
+  if (!avisos.length) return null;
+  return (
+    <section className="mb-5 min-w-0 space-y-2 rounded-xl border bg-card p-3 sm:p-4">
+      <h3 className="flex items-center gap-2 font-semibold">
+        <TriangleAlert className="size-4 text-destructive" />
+        Avisos
+      </h3>
+      <ul className="space-y-2">
+        {avisos.map((a) => {
+          const expandido = aberto === a.id;
+          const total = a.servicos.length + a.itens.length;
+          return (
+            <li key={a.id} className={cn("rounded-lg border", TOM[a.tom])}>
+              <button
+                type="button"
+                aria-expanded={expandido}
+                onClick={() => setAberto(expandido ? null : a.id)}
+                className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{a.titulo}</p>
+                  {expandido && <p className="text-xs opacity-80">{a.detalhe}</p>}
+                </div>
+                <ChevronDown
+                  className={cn("mt-0.5 size-4 shrink-0 transition", expandido && "rotate-180")}
+                />
+              </button>
+              {expandido && (
+                <ul className="space-y-1 border-t border-current/20 bg-card p-2 text-foreground">
+                  {a.servicos.slice(0, MAX_NO_AVISO).map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => onServico(s)}
+                        className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                      >
+                        <span className="font-medium capitalize">{rotuloDiaQuadro(s.data)}</span>
+                        {" · "}
+                        <span className="break-words">
+                          {[s.cliente, s.servico].filter(Boolean).join(" — ")}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[s.equipeNome || s.liderNome || "Sem equipe", s.status].join(" · ")}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {a.itens.slice(0, MAX_NO_AVISO).map((i) => (
+                    <li key={i.chave}>
+                      <button
+                        type="button"
+                        disabled={!onItem}
+                        onClick={() => onItem?.(i)}
+                        className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:hover:bg-transparent"
+                      >
+                        <span className="font-medium">{i.rotulo}</span>
+                        {" · "}
+                        <span className="break-words">{i.titulo}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Entrega {i.prazo ? dataCurtaBR(i.prazo) : "—"}
+                          {onItem ? " · toque para programar" : ""}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {total > MAX_NO_AVISO * (a.servicos.length && a.itens.length ? 2 : 1) && (
+                    <li className="px-2 py-1 text-xs text-muted-foreground">
+                      e mais{" "}
+                      {total -
+                        Math.min(a.servicos.length, MAX_NO_AVISO) -
+                        Math.min(a.itens.length, MAX_NO_AVISO)}
+                      …
+                    </li>
+                  )}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

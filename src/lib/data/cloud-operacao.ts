@@ -343,6 +343,10 @@ export interface ProgramacaoSemana {
   ordensAProgramar: OrdemResumo[];
   /** Empty before migration 0062. */
   liberacoesAProgramar: LiberacaoAProgramar[];
+  /** Past services still Programado/Em andamento (any day). */
+  semBaixa: ServicoProgramado[];
+  /** Service id → client deadline (order's data prevista or liberação's data de entrega). */
+  prazos: Record<string, string>;
   recursos: Recursos;
 }
 
@@ -689,6 +693,40 @@ async function carregarAgendamentos(
 
 const SERVICO_COLUNAS =
   "id, data, data_original, setor, cadastro_id, cliente, produto, servico, detalhamento, ponto_id, local, quantidade, equipe_id, lider_id, veiculo_id, ordem_id, hora_inicio, hora_fim, status, observacao, posicao, reagendamentos, conflito_confirmado";
+
+/** Client deadline of each service: its order's data prevista, else its liberação's data de entrega. */
+async function prazosDosServicos(
+  itens: ServicoProgramado[],
+  inicio: string,
+  fim: string,
+): Promise<Record<string, string>> {
+  const ordemIds = [...new Set(itens.map((s) => s.ordemId).filter((id): id is string => !!id))];
+  const [ordens, comLiberacao] = await Promise.all([
+    rowsEmLotes(ordemIds, (lote) =>
+      db.from("ordens_producao").select("id, data_prevista").in("id", lote),
+    ),
+    // liberacao_id exists from 0062 on; before it there is simply no liberação deadline.
+    rows(
+      db
+        .from("programacao_servicos")
+        .select("id, liberacoes(data_entrega)")
+        .gte("data", inicio)
+        .lte("data", fim)
+        .not("liberacao_id", "is", null),
+    ).catch(() => [] as Row[]),
+  ]);
+  const prevista = new Map(ordens.map((o) => [txt(o["id"]), txtOuNull(o["data_prevista"])]));
+  const prazos: Record<string, string> = {};
+  for (const r of comLiberacao) {
+    const lib = r["liberacoes"] as { data_entrega?: string | null } | null;
+    if (lib?.data_entrega) prazos[txt(r["id"])] = lib.data_entrega;
+  }
+  for (const s of itens) {
+    const p = s.ordemId ? prevista.get(s.ordemId) : null;
+    if (p) prazos[s.id] = p;
+  }
+  return prazos;
+}
 
 async function carregarServicos(
   query: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>,
@@ -1420,7 +1458,7 @@ export const operacaoRepository = {
   async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
     const recursos = await carregarRecursos();
     const hoje = hojeISO();
-    const [itens, abertas, comServico, comAgenda, liberacoes] = await Promise.all([
+    const [itens, abertas, comServico, comAgenda, liberacoes, semBaixa] = await Promise.all([
       carregarServicos(
         db
           .from("programacao_servicos")
@@ -1457,9 +1495,22 @@ export const operacaoRepository = {
           .not("ordem_id", "is", null),
       ),
       liberacoesAProgramar(),
+      carregarServicos(
+        db
+          .from("programacao_servicos")
+          .select(SERVICO_COLUNAS)
+          .lt("data", hoje)
+          .in("status", ["Programado", "Em andamento"])
+          .order("data")
+          .limit(500),
+        recursos,
+        false,
+      ),
     ]);
     return {
       itens,
+      semBaixa,
+      prazos: await prazosDosServicos(itens, inicio, fim),
       liberacoesAProgramar: liberacoes,
       ordensAProgramar: ordensSemProgramacao(
         abertas,

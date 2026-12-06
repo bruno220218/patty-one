@@ -229,3 +229,96 @@ export function gruposDoLink(
     semEquipe,
   };
 }
+
+type ServicoParaAviso = {
+  id: string;
+  data: string;
+  status: string;
+  equipeId: string | null;
+  liderId: string | null;
+};
+
+export type AvisoProgramacao<S, I> = {
+  id: "sem_baixa" | "depois_do_prazo" | "sem_equipe" | "vencido_sem_data" | "vencendo_sem_data";
+  tom: "perigo" | "aviso";
+  titulo: string;
+  detalhe: string;
+  servicos: S[];
+  itens: I[];
+};
+
+const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
+const diasEntre = (de: string, ate: string) =>
+  Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * What needs the PCP's attention: past services still without baixa, services programmed
+ * after the client's deadline (`prazos`: service id → order/liberação deadline), upcoming
+ * services with no team, and orders/liberações with no date whose deadline passed or is
+ * within 2 days. Only non-empty notices, worst first.
+ */
+export function avisosDaProgramacao<S extends ServicoParaAviso, I extends { prazo: string | null }>(
+  entrada: {
+    itens: readonly S[];
+    semBaixa: readonly S[];
+    aProgramar: readonly I[];
+    prazos: Readonly<Record<string, string>>;
+  },
+  hoje: string,
+): AvisoProgramacao<S, I>[] {
+  const abertos = (s: S) => s.status !== "Concluído" && s.status !== "Não realizado";
+  const futuros = entrada.itens.filter((s) => s.data >= hoje && abertos(s));
+  const semBaixa = [...entrada.semBaixa].sort((a, b) => a.data.localeCompare(b.data));
+  const depois = futuros.filter((s) => {
+    const p = entrada.prazos[s.id];
+    return p !== undefined && p < s.data;
+  });
+  const semEquipe = futuros.filter((s) => !s.equipeId && !s.liderId);
+  const vencidos = entrada.aProgramar.filter((i) => i.prazo !== null && i.prazo < hoje);
+  const vencendo = entrada.aProgramar.filter(
+    (i) => i.prazo !== null && i.prazo >= hoje && diasEntre(hoje, i.prazo) <= 2,
+  );
+  const avisos: AvisoProgramacao<S, I>[] = [
+    {
+      id: "sem_baixa",
+      tom: "perigo",
+      titulo: `${semBaixa.length} ${plural(semBaixa.length, "serviço sem baixa", "serviços sem baixa")}`,
+      detalhe: "Dias que já passaram e o serviço ainda está Programado ou Em andamento.",
+      servicos: semBaixa,
+      itens: [],
+    },
+    {
+      id: "depois_do_prazo",
+      tom: "perigo",
+      titulo: `${depois.length} ${plural(depois.length, "serviço marcado", "serviços marcados")} depois do prazo do cliente`,
+      detalhe: "A data programada passa da entrega prevista na ordem ou na liberação.",
+      servicos: depois,
+      itens: [],
+    },
+    {
+      id: "vencido_sem_data",
+      tom: "perigo",
+      titulo: `${vencidos.length} ${plural(vencidos.length, "pedido", "pedidos")} com prazo vencido e sem data`,
+      detalhe: "Ordens e liberações aprovadas que passaram da entrega e não foram programadas.",
+      servicos: [],
+      itens: vencidos,
+    },
+    {
+      id: "vencendo_sem_data",
+      tom: "aviso",
+      titulo: `${vencendo.length} ${plural(vencendo.length, "pedido vence", "pedidos vencem")} em até 2 dias sem data`,
+      detalhe: "Programe logo para não estourar o prazo do cliente.",
+      servicos: [],
+      itens: vencendo,
+    },
+    {
+      id: "sem_equipe",
+      tom: "aviso",
+      titulo: `${semEquipe.length} ${plural(semEquipe.length, "serviço", "serviços")} sem equipe`,
+      detalhe: "Serviços de hoje em diante sem equipe e sem líder: ninguém recebe o link.",
+      servicos: semEquipe,
+      itens: [],
+    },
+  ];
+  return avisos.filter((a) => a.servicos.length + a.itens.length > 0);
+}

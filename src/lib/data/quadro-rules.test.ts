@@ -1,6 +1,7 @@
 import { linkDoMapa, mensagemDoLink } from "./link-equipe";
 import { describe, expect, it } from "vitest";
 import {
+  avisosDaProgramacao,
   gruposDoLink,
   diasDoQuadro,
   itensAProgramar,
@@ -189,5 +190,61 @@ describe("link da equipe", () => {
     expect(m).toContain("Equipe 1 (2 serviços)");
     expect(m.endsWith("https://x/equipe/abc")).toBe(true);
     expect(mensagemDoLink("L", "d", "u", 1)).toContain("(1 serviço)");
+  });
+});
+
+describe("avisosDaProgramacao", () => {
+  const hoje = "2026-12-07";
+  const s = (
+    id: string,
+    o: Partial<{
+      data: string;
+      status: string;
+      equipeId: string | null;
+      liderId: string | null;
+    }> = {},
+  ) => ({
+    id,
+    data: hoje,
+    status: "Programado",
+    equipeId: "e1",
+    liderId: null,
+    ...o,
+  });
+  it("junta sem baixa, depois do prazo, sem equipe e prazos sem data", () => {
+    const r = avisosDaProgramacao(
+      {
+        itens: [
+          s("a", { data: "2026-12-09" }),
+          s("b", { equipeId: null }),
+          s("c", { equipeId: null, liderId: "l1" }),
+          s("d", { equipeId: null, status: "Concluído" }),
+          s("e", { data: "2026-12-08" }),
+        ],
+        semBaixa: [s("x", { data: "2026-12-04" }), s("w", { data: "2026-12-01" })],
+        aProgramar: [
+          { prazo: "2026-12-05" },
+          { prazo: "2026-12-09" },
+          { prazo: "2026-12-10" },
+          { prazo: null },
+        ],
+        prazos: { a: "2026-12-08", e: "2026-12-08", d: "2026-12-01" },
+      },
+      hoje,
+    );
+    expect(r.map((a) => [a.id, a.servicos.map((x) => x.id), a.itens.length])).toEqual([
+      ["sem_baixa", ["w", "x"], 0],
+      ["depois_do_prazo", ["a"], 0],
+      ["vencido_sem_data", [], 1],
+      ["vencendo_sem_data", [], 1],
+      ["sem_equipe", ["b"], 0],
+    ]);
+    expect(r[0]?.titulo).toBe("2 serviços sem baixa");
+    expect(r[2]?.titulo).toBe("1 pedido com prazo vencido e sem data");
+  });
+  it("sem nada a avisar, lista vazia", () => {
+    expect(
+      avisosDaProgramacao({ itens: [s("a")], semBaixa: [], aProgramar: [], prazos: {} }, hoje),
+    ).toEqual([]);
   });
 });
