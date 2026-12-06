@@ -27,6 +27,7 @@ import {
   TOM_STATUS_PROGRAMACAO,
 } from "@/components/app/operacao-ui";
 import { useDataAction } from "@/hooks/use-data";
+import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
 import {
   abreviarNome,
   adicionarDias,
@@ -40,6 +41,7 @@ import {
   idsComAlertaPendente,
   itemResumoDoAgendamento,
   itemResumoDoServico,
+  linhaComEquipe,
   linhaDoServico,
   operacaoRepository,
   quantidadeServicosNoDia,
@@ -702,83 +704,19 @@ function NaoRealizados({
 type Destino = { data: string; equipe: string };
 
 function Reagendar({ servico, dados }: { servico: ServicoProgramado; dados: ProgramacaoDia }) {
-  const run = useDataAction();
   const amanha = adicionarDias(hojeISO(), 1);
   const [aberto, setAberto] = useState(false);
   const [data, setData] = useState(amanha);
   const [equipe, setEquipe] = useState(servico.equipeId ?? "");
-  const [ocupado, setOcupado] = useState(false);
-  const [confirmacao, setConfirmacao] = useState<{ destino: Destino; mensagens: string[] } | null>(
-    null,
-  );
+  const { ocupado, salvar, dialogo } = useSalvarServicoVerificado(dados.recursos);
   const equipes = dados.recursos.equipes.filter((e) => e.ativo);
 
-  function linhaNoDestino(destino: Destino, confirmado: boolean) {
-    const linha = linhaDoServico(servico);
-    const eq = equipes.find((e) => e.id === destino.equipe);
-    const mudouEquipe = Boolean(eq && destino.equipe !== servico.equipeId);
-    return {
-      ...linha,
-      data: destino.data,
-      status: "Programado" as StatusProgramacao,
-      conflitoConfirmado: confirmado,
-      ...(mudouEquipe && eq
-        ? {
-            equipeId: eq.id,
-            liderId: eq.colaboradores[0]?.id ?? "",
-            veiculoId: eq.veiculos[0]?.id ?? "",
-          }
-        : {}),
-    };
-  }
-
-  async function mover(destino: Destino, confirmado: boolean) {
-    setOcupado(true);
-    const ok = await run(
-      () =>
-        operacaoRepository
-          .reagendarServico(linhaNoDestino(destino, confirmado), servico.posicao)
-          .then(() => true),
-      `Reagendado para ${dataCurtaBR(destino.data)}.`,
-    );
-    setOcupado(false);
-    if (ok) {
-      setAberto(false);
-      setConfirmacao(null);
-    }
-  }
-
   async function solicitar(destino: Destino) {
-    setOcupado(true);
-    try {
-      const atual = alocacaoDaLinha(linhaNoDestino(destino, false));
-      const externas = await operacaoRepository.alocacoesExistentes([destino.data], [servico.id]);
-      const conflitos = detectarConflitos([atual, ...externas]).filter((c) =>
-        c.alocacoes.includes(atual.id),
-      );
-      const mensagens = [
-        ...new Set(
-          conflitos.map((c) => {
-            const outro = externas.find((a) => a.id === c.alocacoes.find((id) => id !== atual.id));
-            if (c.recurso === "colaborador") {
-              const nome = abreviarNome(
-                dados.recursos.colaboradores.find((x) => x.id === c.recursoId)?.nome ??
-                  "Colaborador",
-              );
-              return `${nome} já está programado em outro serviço neste dia (${outro?.descricao ?? "serviço não identificado"}). Confirmar que estará nos dois serviços?`;
-            }
-            return `O veículo selecionado também está em ${outro?.descricao ?? "outro serviço"} neste dia. Confirmar o compartilhamento?`;
-          }),
-        ),
-      ];
-      setAberto(false);
-      setOcupado(false);
-      if (mensagens.length) setConfirmacao({ destino, mensagens });
-      else await mover(destino, false);
-    } catch (erro) {
-      setOcupado(false);
-      toast.error(erro instanceof Error ? erro.message : "Não foi possível verificar os recursos.");
-    }
+    const base = { ...linhaDoServico(servico), data: destino.data, status: "Programado" as const };
+    const eq = equipes.find((e) => e.id === destino.equipe);
+    const linha = eq && eq.id !== servico.equipeId ? linhaComEquipe(base, eq) : base;
+    setAberto(false);
+    await salvar(linha, servico.posicao, `Reagendado para ${dataCurtaBR(destino.data)}.`);
   }
 
   return (
@@ -834,14 +772,7 @@ function Reagendar({ servico, dados }: { servico: ServicoProgramado; dados: Prog
           </Button>
         </PopoverContent>
       </Popover>
-      {confirmacao && (
-        <ConfirmacaoConflitos
-          mensagens={confirmacao.mensagens}
-          salvando={ocupado}
-          onConfirmar={() => void mover(confirmacao.destino, true)}
-          onCancelar={() => setConfirmacao(null)}
-        />
-      )}
+      {dialogo}
     </div>
   );
 }

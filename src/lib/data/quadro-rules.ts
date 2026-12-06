@@ -1,0 +1,105 @@
+/**
+ * Quadro da semana (Programação): teams × days with the programmed services, and the deadline
+ * label of the orders still to programme. Pure functions, tested in quadro-rules.test.ts.
+ */
+import { adicionarDias, inicioDaSemana } from "./planejamento-rules";
+
+type ServicoQuadro = {
+  data: string;
+  setor: string;
+  equipeId: string | null;
+  equipeNome: string;
+  horaInicio: string | null;
+  posicao: number;
+};
+type EquipeQuadro = { id: string; nome: string; setor: string; ativo: boolean };
+
+export type LinhaQuadro<S> = {
+  /** Team id, or "" for the services without a team. */
+  equipeId: string;
+  titulo: string;
+  setor: string;
+  dias: Record<string, S[]>;
+  total: number;
+};
+
+/** Monday to Saturday of the week of `data`; Sunday only when something is on it. */
+export function diasDoQuadro(data: string, servicos: { data: string }[] = []): string[] {
+  const inicio = inicioDaSemana(data);
+  const dias = Array.from({ length: 7 }, (_, i) => adicionarDias(inicio, i));
+  const domingo = dias[6]!;
+  return servicos.some((s) => s.data === domingo) ? dias : dias.slice(0, 6);
+}
+
+const porHorario = (a: ServicoQuadro, b: ServicoQuadro) =>
+  (a.horaInicio ?? "99").localeCompare(b.horaInicio ?? "99") || a.posicao - b.posicao;
+
+/**
+ * One row per team of the sector (active ones, plus any other team that has a service in the
+ * week) and a last "Sem equipe" row when some service has no team. Empty `setor` = every sector.
+ */
+export function montarQuadro<S extends ServicoQuadro>(
+  servicos: readonly S[],
+  equipes: readonly EquipeQuadro[],
+  dias: readonly string[],
+  setor: string,
+): LinhaQuadro<S>[] {
+  const naSemana = servicos.filter((s) => dias.includes(s.data) && (!setor || s.setor === setor));
+  const linhas = new Map<string, LinhaQuadro<S>>();
+  const vazia = (equipeId: string, titulo: string, set: string): LinhaQuadro<S> => ({
+    equipeId,
+    titulo,
+    setor: set,
+    dias: Object.fromEntries(dias.map((d) => [d, [] as S[]])),
+    total: 0,
+  });
+  for (const e of equipes) {
+    if (e.ativo && (!setor || e.setor === setor)) linhas.set(e.id, vazia(e.id, e.nome, e.setor));
+  }
+  for (const s of naSemana) {
+    const chave = s.equipeId ?? "";
+    if (!linhas.has(chave)) {
+      const eq = equipes.find((e) => e.id === chave);
+      linhas.set(
+        chave,
+        chave
+          ? vazia(chave, eq?.nome ?? (s.equipeNome || "Equipe"), eq?.setor ?? s.setor)
+          : vazia("", "Sem equipe", ""),
+      );
+    }
+    const linha = linhas.get(chave)!;
+    linha.dias[s.data]!.push(s);
+    linha.total++;
+  }
+  for (const l of linhas.values()) for (const d of dias) l.dias[d]!.sort(porHorario);
+  return [...linhas.values()].sort(
+    (a, b) =>
+      Number(a.equipeId === "") - Number(b.equipeId === "") ||
+      a.setor.localeCompare(b.setor, "pt-BR") ||
+      a.titulo.localeCompare(b.titulo, "pt-BR"),
+  );
+}
+
+export type PrazoOrdem = { tom: "perigo" | "aviso" | "neutro"; texto: string };
+
+/** Deadline label of an order to programme: late, due soon or just the date. */
+export function prazoDaOrdem(dataPrevista: string | null, hoje: string): PrazoOrdem {
+  if (!dataPrevista) return { tom: "neutro", texto: "Sem prazo" };
+  const dias = Math.round(
+    (Date.parse(`${dataPrevista}T00:00:00Z`) - Date.parse(`${hoje}T00:00:00Z`)) / 86_400_000,
+  );
+  const [, m, d] = dataPrevista.split("-");
+  if (dias < 0)
+    return { tom: "perigo", texto: `Atrasada ${-dias} ${dias === -1 ? "dia" : "dias"}` };
+  if (dias === 0) return { tom: "aviso", texto: "Prazo hoje" };
+  if (dias <= 2)
+    return { tom: "aviso", texto: dias === 1 ? "Prazo amanhã" : `Prazo em ${dias} dias` };
+  return { tom: "neutro", texto: `Prazo ${d}/${m}` };
+}
+
+/** "seg 07/12" */
+export function rotuloDiaQuadro(iso: string): string {
+  const nomes = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const dia = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return `${nomes[dia]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}

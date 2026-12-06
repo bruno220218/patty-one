@@ -439,3 +439,19 @@ export function textoWhatsApp(data: string, grupos: GrupoResumo[]): string {
   if (!grupos.length) linhas.push("", "Nenhum serviço programado.");
   return linhas.join("\n");
 }
+
+/** A row with this team: leader = first member, the others as helpers, its first vehicle, its sector. */
+export function linhaComEquipe(
+  l: LinhaProgramacao,
+  eq: { id: string; setor: string; colaboradores: { id: string }[]; veiculos: { id: string }[] },
+): LinhaProgramacao {
+  const membros = eq.colaboradores.map((m) => m.id);
+  return {
+    ...l,
+    equipeId: eq.id,
+    liderId: membros[0] ?? "",
+    ajudantes: membros.slice(1),
+    veiculoId: eq.veiculos[0]?.id ?? l.veiculoId,
+    setor: eq.setor || l.setor,
+  };
+}

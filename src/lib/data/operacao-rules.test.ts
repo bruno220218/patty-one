@@ -33,6 +33,7 @@ import {
   diasEmAberto,
   duplicarLinha,
   idsComAlertaPendente,
+  linhaComEquipe,
   linhaVazia,
   ordenarPorSetor,
   quantidadeServicosNoDia,
@@ -534,5 +535,34 @@ describe("programação: sugestões ao digitar", () => {
       }),
     ).toBe("Av. Brasil, 100, Centro, Goiânia/GO");
     expect(enderecoDoPonto({ endereco: "Rua 1", referencia: "posto" })).toBe("Rua 1 — ref.: posto");
+  });
+});
+
+describe("linhaComEquipe", () => {
+  it("takes the team's leader, helpers, first vehicle and sector", () => {
+    const l = linhaComEquipe(
+      { ...linhaVazia("2026-12-07"), setor: "Produção", veiculoId: "v0" },
+      {
+        id: "e",
+        setor: "Externa",
+        colaboradores: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
+        veiculos: [{ id: "v1" }],
+      },
+    );
+    expect(l).toMatchObject({
+      equipeId: "e",
+      liderId: "p1",
+      ajudantes: ["p2", "p3"],
+      veiculoId: "v1",
+      setor: "Externa",
+    });
+    expect(
+      linhaComEquipe(linhaVazia("2026-12-07"), {
+        id: "e",
+        setor: "",
+        colaboradores: [],
+        veiculos: [],
+      }),
+    ).toMatchObject({ liderId: "", ajudantes: [], veiculoId: "" });
   });
 });

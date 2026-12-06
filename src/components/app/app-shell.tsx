@@ -44,6 +44,7 @@ import {
   Zap,
   Bot,
   Boxes,
+  LayoutGrid,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, useNotifications } from "@/hooks/use-data";
@@ -97,6 +98,7 @@ type NavTo =
   | "/producao"
   | "/planejamento"
   | "/planejamento/programacao"
+  | "/planejamento/quadro"
   | "/planejamento/equipes"
   | "/planejamento/veiculos"
   | "/planejamento/catalogos"
@@ -260,6 +262,7 @@ const SETORES: Setor[] = [
             icon: CalendarRange,
             to: "/planejamento/programacao",
           },
+          { id: "quadro", label: "Quadro da semana", icon: LayoutGrid, to: "/planejamento/quadro" },
           { id: "cronograma", label: "Cronograma", icon: CalendarDays, to: "/planejamento" },
           { id: "ordens", label: "Ordens de produção", icon: ClipboardList, to: "/producao" },
         ],
@@ -888,7 +891,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bare = BARE_PATHS.some((p) => pathname.startsWith(p));
   // Liberação forms mirror a 12-column spreadsheet, so they get a wider page.
   const wide =
-    pathname.startsWith("/liberacoes/") || pathname.startsWith("/planejamento/programacao");
+    pathname.startsWith("/liberacoes/") ||
+    pathname.startsWith("/planejamento/programacao") ||
+    pathname.startsWith("/planejamento/quadro");
   const { data: me } = useCurrentUser();
   const signOut = useSignOut();
   const showNotifications = !bare && Boolean(me?.isMember);

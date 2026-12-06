@@ -64,6 +64,7 @@ import { Route as AuthenticatedPlanejamentoIndexRouteImport } from './routes/_au
 import { Route as AuthenticatedPlanejamentoCatalogosRouteImport } from './routes/_authenticated/planejamento.catalogos'
 import { Route as AuthenticatedPlanejamentoEquipesRouteImport } from './routes/_authenticated/planejamento.equipes'
 import { Route as AuthenticatedPlanejamentoProgramacaoRouteImport } from './routes/_authenticated/planejamento.programacao'
+import { Route as AuthenticatedPlanejamentoQuadroRouteImport } from './routes/_authenticated/planejamento.quadro'
 import { Route as AuthenticatedPlanejamentoVeiculosRouteImport } from './routes/_authenticated/planejamento.veiculos'
 import { Route as AuthenticatedProducaoIndexRouteImport } from './routes/_authenticated/producao.index'
 import { Route as AuthenticatedProducaoOrdemIdRouteImport } from './routes/_authenticated/producao.$ordemId'
@@ -383,6 +384,12 @@ const AuthenticatedPlanejamentoProgramacaoRoute =
     path: '/planejamento/programacao',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPlanejamentoQuadroRoute =
+  AuthenticatedPlanejamentoQuadroRouteImport.update({
+    id: '/planejamento/quadro',
+    path: '/planejamento/quadro',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPlanejamentoVeiculosRoute =
   AuthenticatedPlanejamentoVeiculosRouteImport.update({
     id: '/planejamento/veiculos',
@@ -475,6 +482,7 @@ export interface FileRoutesByFullPath {
   '/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -538,6 +546,7 @@ export interface FileRoutesByTo {
   '/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -604,6 +613,7 @@ export interface FileRoutesById {
   '/_authenticated/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/_authenticated/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/_authenticated/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/_authenticated/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/_authenticated/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/_authenticated/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/_authenticated/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -669,6 +679,7 @@ export interface FileRouteTypes {
     | '/planejamento/catalogos'
     | '/planejamento/equipes'
     | '/planejamento/programacao'
+    | '/planejamento/quadro'
     | '/planejamento/veiculos'
     | '/producao/$ordemId'
     | '/projetos/$projectId'
@@ -732,6 +743,7 @@ export interface FileRouteTypes {
     | '/planejamento/catalogos'
     | '/planejamento/equipes'
     | '/planejamento/programacao'
+    | '/planejamento/quadro'
     | '/planejamento/veiculos'
     | '/producao/$ordemId'
     | '/projetos/$projectId'
@@ -797,6 +809,7 @@ export interface FileRouteTypes {
     | '/_authenticated/planejamento/catalogos'
     | '/_authenticated/planejamento/equipes'
     | '/_authenticated/planejamento/programacao'
+    | '/_authenticated/planejamento/quadro'
     | '/_authenticated/planejamento/veiculos'
     | '/_authenticated/producao/$ordemId'
     | '/_authenticated/projetos/$projectId'
@@ -1215,6 +1228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlanejamentoProgramacaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/planejamento/quadro': {
+      id: '/_authenticated/planejamento/quadro'
+      path: '/planejamento/quadro'
+      fullPath: '/planejamento/quadro'
+      preLoaderRoute: typeof AuthenticatedPlanejamentoQuadroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/planejamento/veiculos': {
       id: '/_authenticated/planejamento/veiculos'
       path: '/planejamento/veiculos'
@@ -1334,6 +1354,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPlanejamentoCatalogosRoute: typeof AuthenticatedPlanejamentoCatalogosRoute
   AuthenticatedPlanejamentoEquipesRoute: typeof AuthenticatedPlanejamentoEquipesRoute
   AuthenticatedPlanejamentoProgramacaoRoute: typeof AuthenticatedPlanejamentoProgramacaoRoute
+  AuthenticatedPlanejamentoQuadroRoute: typeof AuthenticatedPlanejamentoQuadroRoute
   AuthenticatedPlanejamentoVeiculosRoute: typeof AuthenticatedPlanejamentoVeiculosRoute
   AuthenticatedProducaoOrdemIdRoute: typeof AuthenticatedProducaoOrdemIdRoute
   AuthenticatedProjetosProjectIdRoute: typeof AuthenticatedProjetosProjectIdRoute
@@ -1391,6 +1412,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPlanejamentoEquipesRoute: AuthenticatedPlanejamentoEquipesRoute,
   AuthenticatedPlanejamentoProgramacaoRoute:
     AuthenticatedPlanejamentoProgramacaoRoute,
+  AuthenticatedPlanejamentoQuadroRoute: AuthenticatedPlanejamentoQuadroRoute,
   AuthenticatedPlanejamentoVeiculosRoute:
     AuthenticatedPlanejamentoVeiculosRoute,
   AuthenticatedProducaoOrdemIdRoute: AuthenticatedProducaoOrdemIdRoute,

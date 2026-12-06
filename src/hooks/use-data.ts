@@ -265,6 +265,13 @@ export const useProgramacao = (data: string) =>
     queryFn: () => operacaoRepository.programacao(data),
   });
 
+export const useProgramacaoSemana = (inicio: string, fim: string) =>
+  useQuery({
+    queryKey: ["operacao", "programacao-semana", inicio, fim],
+    queryFn: () => operacaoRepository.programacaoSemana(inicio, fim),
+    placeholderData: keepPreviousData,
+  });
+
 // ---------- Comercial ----------
 export const useEmpresas = () =>
   useQuery({

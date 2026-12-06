@@ -323,6 +323,13 @@ export interface PlanejamentoPeriodo {
   recursos: Recursos;
 }
 
+export interface ProgramacaoSemana {
+  itens: ServicoProgramado[];
+  /** Open production orders with no service from today on and no current appointment. */
+  ordensAProgramar: OrdemResumo[];
+  recursos: Recursos;
+}
+
 export interface ProgramacaoDia {
   itens: ServicoProgramado[];
   pendencias: ServicoProgramado[];
@@ -1367,6 +1374,57 @@ export const operacaoRepository = {
         numero: num(o["numero"]),
         descricao: txt(o["descricao"]),
       })),
+      recursos,
+    };
+  },
+
+  /** Services from `inicio` to `fim` and the orders still to programme (Quadro da semana). */
+  async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
+    const recursos = await carregarRecursos();
+    const hoje = hojeISO();
+    const [itens, abertas, comServico, comAgenda] = await Promise.all([
+      carregarServicos(
+        db
+          .from("programacao_servicos")
+          .select(SERVICO_COLUNAS)
+          .gte("data", inicio)
+          .lte("data", fim)
+          .order("data")
+          .order("posicao")
+          .limit(3000),
+        recursos,
+        false,
+      ),
+      carregarOrdens(
+        db
+          .from("ordens_producao")
+          .select(ORDEM_COLUNAS)
+          .not("status", "in", ORDENS_FORA_DO_PLANEJAMENTO)
+          .order("numero", { ascending: false })
+          .limit(300),
+        recursos,
+      ),
+      rows(
+        db
+          .from("programacao_servicos")
+          .select("ordem_id")
+          .gte("data", hoje)
+          .not("ordem_id", "is", null),
+      ),
+      rows(
+        db
+          .from("planejamento_agendamentos")
+          .select("ordem_id")
+          .gte("data_fim", hoje)
+          .not("ordem_id", "is", null),
+      ),
+    ]);
+    return {
+      itens,
+      ordensAProgramar: ordensSemProgramacao(
+        abertas,
+        [...comServico, ...comAgenda].map((r) => txt(r["ordem_id"])),
+      ).sort((a, b) => (a.dataPrevista ?? "9999").localeCompare(b.dataPrevista ?? "9999")),
       recursos,
     };
   },
