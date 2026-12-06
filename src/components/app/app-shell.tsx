@@ -524,6 +524,7 @@ const ALL_ITEMS = [...SETORES.flatMap((s) => s.subs.flatMap((sub) => sub.itens))
 const OUTRAS_PAGINAS: { to: string; label: string }[] = [
   { to: "/listas", label: "Listas da liberação" },
   { to: "/importar-historico", label: "Importar histórico SIGE" },
+  { to: "/importar-pontos", label: "Importar pontos do SIGE" },
 ];
 
 /**

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   alternarStatus,
+  localDoSige,
+  medidasDoSige,
+  prepararPontosSige,
+  tipoDoSige,
   bissemanaAtual,
   bissemanasDoAno,
   canEditarMidia,
@@ -99,6 +103,9 @@ describe("mídia: ponto", () => {
     iluminado: false,
     status: "Ativo",
     observacao: "",
+    proprietario: "",
+    tamanhoImpressao: "",
+    estrutura: "",
   };
   it("lê coordenadas e medidas", () => {
     expect(parseCoord("-23,5505201", "lat")).toBe(-23.55052);
@@ -114,5 +121,118 @@ describe("mídia: ponto", () => {
     expect(validarPonto({ ...base, latitude: "-23,5" })).toMatch(/juntas/);
     expect(validarPonto({ ...base, faces: "0" })).toMatch(/Faces/);
     expect(validarPonto({ ...base, estado: "MGS" })).toMatch(/UF/);
+  });
+});
+
+describe("pontos do SIGE", () => {
+  const cab = [
+    "#",
+    "Código",
+    "#",
+    "Tipo",
+    "Local",
+    "Proprietário",
+    "LxA",
+    "Tam.",
+    "Impressão",
+    "Estrutura",
+    "Iluminação",
+  ];
+  it("splits the location, sizes and code", () => {
+    const [p] = prepararPontosSige([
+      cab,
+      [
+        "11186",
+        "1186#R",
+        " ",
+        "OUTDOOR",
+        "AV. PEDRO / ESTACIONAMENTO - 04 / HORTO / IPATINGA",
+        "SHOPPING",
+        "9,00 x 3,00 m",
+        "27,00",
+        "8.75 X 2.88 m",
+        "MADEIRA",
+        "",
+      ],
+    ]);
+    expect(p).toEqual({
+      codigo: "1186",
+      codigo_sige: "1186#R",
+      id_sige: "11186",
+      tipo: "Outdoor",
+      nome: "AV. PEDRO - ESTACIONAMENTO - 04",
+      endereco: "AV. PEDRO",
+      referencia: "ESTACIONAMENTO - 04",
+      bairro: "HORTO",
+      cidade: "IPATINGA",
+      largura: 9,
+      altura: 3,
+      proprietario: "SHOPPING",
+      tamanho_impressao: "8.75 X 2.88 m",
+      estrutura: "MADEIRA",
+    });
+  });
+  it("handles missing location, empty sizes, new types and repeated codes", () => {
+    const r = prepararPontosSige([
+      cab,
+      [
+        "1IQA01",
+        "IQA01",
+        "",
+        "PAINEL IQA",
+        "*** SEM IMAGEM ***",
+        "USIMINAS",
+        "",
+        "0,00",
+        "0.00 X 0.00 m",
+        "ACO",
+        "",
+      ],
+      ["", "", "", "OUTDOOR", "", "", "", "", "", "", ""],
+      ["1", "007", "", "FRONT LIGHT", "A / B / C / D / E", "", "7,00 x 3,60 m", "", "m", "", ""],
+      [
+        "2",
+        "007",
+        "",
+        "FRONT LIGHT",
+        "RUA X / REF / CENTRO / IPATINGA",
+        "",
+        "7,00 x 3,60 m",
+        "",
+        "m",
+        "",
+        "",
+      ],
+    ]);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({
+      codigo: "IQA01",
+      tipo: "Painel iqa",
+      nome: "Painel iqa IQA01",
+      endereco: "",
+      largura: null,
+      tamanho_impressao: "",
+    });
+    expect(r[1]).toMatchObject({
+      codigo: "007",
+      id_sige: "2",
+      tipo: "Front-light",
+      referencia: "REF",
+      tamanho_impressao: "",
+    });
+  });
+  it("keeps a multi-part reference together", () => {
+    expect(localDoSige("RUA / REF 1 / REF 2 / BAIRRO / CIDADE")).toEqual({
+      endereco: "RUA",
+      referencia: "REF 1 / REF 2",
+      bairro: "BAIRRO",
+      cidade: "CIDADE",
+    });
+  });
+  it("maps SIGE types and refuses another sheet", () => {
+    expect(tipoDoSige("OUTDOOR EXCLUSIVO")).toBe("Outdoor exclusivo");
+    expect(tipoDoSige("PAINEL ELETRONICO RGB")).toBe("Painel de LED");
+    expect(medidasDoSige("15,00 x 5,00 m")).toEqual([15, 5]);
+    expect(() => prepararPontosSige([["Nome", "Valor"]])).toThrow(/Código e Tipo/);
   });
 });

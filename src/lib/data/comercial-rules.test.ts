@@ -10,6 +10,7 @@ import {
   opcoesVendedor,
   parseValor,
   podeGerarPedido,
+  pontosParaVenda,
   prepararHistoricoSige,
   produtoDoItem,
   produtoPorBissemana,
@@ -215,5 +216,27 @@ describe("item Mídia OOH", () => {
       "2027-01-11",
     ]);
     expect(bissemanaDoPeriodo(cal, "2026-12-28", "2027-01-11")).toBeUndefined();
+  });
+});
+
+describe("pontosParaVenda", () => {
+  const pontos = [
+    { codigo: "1186", nome: "Av. Pedro Linhares", tipoNome: "Outdoor", status: "Ativo" },
+    { codigo: "0012", nome: "Centro", tipoNome: "Outdoor", status: "Em manutenção" },
+    { codigo: "0099", nome: "Velho", tipoNome: "Outdoor", status: "Inativo" },
+    { codigo: "WR16", nome: "WR", tipoNome: "Outdoor exclusivo", status: "Ativo" },
+  ];
+  it("lists the active points of the product, by code", () => {
+    expect(pontosParaVenda(pontos, "outdoor", "").map((p) => p.codigo)).toEqual(["0012", "1186"]);
+    expect(pontosParaVenda(pontos, "Outdoor", "")[1]?.rotulo).toBe("1186 — Av. Pedro Linhares");
+    expect(pontosParaVenda(pontos, "", "")).toEqual([]);
+    expect(pontosParaVenda(pontos, "Empena", "x")).toEqual([]);
+  });
+  it("keeps a typed point that is not on the list", () => {
+    expect(pontosParaVenda(pontos, "Outdoor", "Av. Brasil")[0]).toEqual({
+      codigo: "Av. Brasil",
+      rotulo: "Av. Brasil",
+    });
+    expect(pontosParaVenda(pontos, "Outdoor", "1186")).toHaveLength(2);
   });
 });

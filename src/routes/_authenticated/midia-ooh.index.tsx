@@ -1,6 +1,15 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { CalendarRange, MapPin, Plus, RotateCcw, SearchX, Tags, Trash2 } from "lucide-react";
+import {
+  CalendarRange,
+  FileSpreadsheet,
+  MapPin,
+  Plus,
+  RotateCcw,
+  SearchX,
+  Tags,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,6 +100,14 @@ function MidiaPage() {
               <Button variant="outline" className="h-10" onClick={() => setTiposAberto(true)}>
                 <Tags />
                 Tipos de mídia
+              </Button>
+            )}
+            {me?.isGestor && (
+              <Button asChild variant="outline" className="h-10">
+                <Link to="/importar-pontos">
+                  <FileSpreadsheet />
+                  Importar do SIGE
+                </Link>
               </Button>
             )}
             {podeEditar && (

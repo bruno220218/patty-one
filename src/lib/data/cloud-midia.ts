@@ -7,6 +7,7 @@ import {
   type OcupacaoLinha,
   type PeriodoOficial,
   type PontoForm,
+  type PontoSige,
   type StatusOcupacao,
   type StatusPonto,
 } from "./midia-rules";
@@ -39,7 +40,16 @@ export interface PontoMidia {
   altura: number | null;
   status: StatusPonto;
   observacao: string;
+  proprietario: string;
+  tamanhoImpressao: string;
+  estrutura: string;
   updatedAt: string;
+}
+
+export interface ResultadoImportacaoPontos {
+  inseridos: number;
+  atualizados: number;
+  tiposCriados: number;
 }
 
 type Row = Record<string, unknown>;
@@ -65,11 +75,14 @@ const toPonto = (r: Row): PontoMidia => ({
   altura: numOuNull(r["altura"]),
   status: (txt(r["status"]) || "Ativo") as StatusPonto,
   observacao: txt(r["observacao"]),
+  proprietario: txt(r["proprietario"]),
+  tamanhoImpressao: txt(r["tamanho_impressao"]),
+  estrutura: txt(r["estrutura"]),
   updatedAt: txt(r["updated_at"]),
 });
 
-const COLUNAS_PONTO =
-  "id, codigo, nome, tipo_id, endereco, bairro, cidade, estado, referencia, latitude, longitude, faces, iluminado, largura, altura, status, observacao, updated_at, tipos_midia(nome)";
+// "*" so the page keeps working before migration 0059 (proprietário, impressão, estrutura) is run.
+const COLUNAS_PONTO = "*, tipos_midia(nome)";
 
 /** Values the form sends (the SIGE columns are never sent). */
 function linhaDoForm(f: PontoForm) {
@@ -96,6 +109,14 @@ function linhaDoForm(f: PontoForm) {
     altura: medida(f.altura),
     status: f.status,
     observacao: f.observacao.trim() || null,
+    // Sent only when filled, so saving works before migration 0059 is run.
+    ...(f.proprietario.trim() || f.tamanhoImpressao.trim() || f.estrutura.trim()
+      ? {
+          proprietario: f.proprietario.trim() || null,
+          tamanho_impressao: f.tamanhoImpressao.trim() || null,
+          estrutura: f.estrutura.trim() || null,
+        }
+      : {}),
   };
 }
 
@@ -204,6 +225,18 @@ export const midiaRepository = {
       status: txt(o["status"]),
       cliente: txt(o["cliente"]) || null,
     }));
+  },
+
+  /** Gestão only (database rule): creates missing types and upserts each point by code. */
+  async importarPontosSige(linhas: PontoSige[]): Promise<ResultadoImportacaoPontos> {
+    const { data, error } = await db.rpc("importar_pontos_sige", { _linhas: linhas });
+    if (error) throw dbError(error);
+    const r = (data ?? {}) as Row;
+    return {
+      inseridos: Number(r["inseridos"]) || 0,
+      atualizados: Number(r["atualizados"]) || 0,
+      tiposCriados: Number(r["tipos_criados"]) || 0,
+    };
   },
 
   /** Comercial and Gestão (database rule). "Livre" removes the mark. */

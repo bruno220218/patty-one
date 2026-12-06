@@ -324,3 +324,26 @@ export function bissemanasParaVenda<T extends Bissemana>(
   if (atual && !janela.includes(atual)) janela.push(atual);
   return janela.sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
+
+type PontoVenda = { codigo: string; nome: string; tipoNome: string; status: string };
+
+/**
+ * Points offered on a Mídia OOH item: active points of the chosen product (tipo de mídia), by
+ * code, plus the point already on the item when it is not among them.
+ */
+export function pontosParaVenda<P extends PontoVenda>(
+  pontos: readonly P[],
+  produto: string,
+  atual: string,
+): { codigo: string; rotulo: string }[] {
+  const tipo = semAcento(produto);
+  if (!tipo) return [];
+  const opcoes = pontos
+    .filter((p) => p.codigo && p.status !== "Inativo" && semAcento(p.tipoNome) === tipo)
+    .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }))
+    .map((p) => ({ codigo: p.codigo, rotulo: `${p.codigo} — ${p.nome}` }));
+  if (opcoes.length && atual.trim() && !opcoes.some((o) => o.codigo === atual)) {
+    opcoes.unshift({ codigo: atual, rotulo: atual });
+  }
+  return opcoes;
+}

@@ -32,6 +32,7 @@ import { Route as AuthenticatedGestorCustosOrcamentoRouteImport } from './routes
 import { Route as AuthenticatedGestorEquipeRouteImport } from './routes/_authenticated/_gestor/equipe'
 import { Route as AuthenticatedGestorImportarRouteImport } from './routes/_authenticated/_gestor/importar'
 import { Route as AuthenticatedGestorImportarHistoricoRouteImport } from './routes/_authenticated/_gestor/importar-historico'
+import { Route as AuthenticatedGestorImportarPontosRouteImport } from './routes/_authenticated/_gestor/importar-pontos'
 import { Route as AuthenticatedGestorListasRouteImport } from './routes/_authenticated/_gestor/listas'
 import { Route as AuthenticatedGestorRelatoriosRouteImport } from './routes/_authenticated/_gestor/relatorios'
 import { Route as AuthenticatedBriefingsIndexRouteImport } from './routes/_authenticated/briefings.index'
@@ -191,6 +192,12 @@ const AuthenticatedGestorImportarHistoricoRoute =
   AuthenticatedGestorImportarHistoricoRouteImport.update({
     id: '/importar-historico',
     path: '/importar-historico',
+    getParentRoute: () => AuthenticatedGestorRouteRoute,
+  } as any)
+const AuthenticatedGestorImportarPontosRoute =
+  AuthenticatedGestorImportarPontosRouteImport.update({
+    id: '/importar-pontos',
+    path: '/importar-pontos',
     getParentRoute: () => AuthenticatedGestorRouteRoute,
   } as any)
 const AuthenticatedGestorListasRoute =
@@ -447,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
   '/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/listas': typeof AuthenticatedGestorListasRoute
   '/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -509,6 +517,7 @@ export interface FileRoutesByTo {
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
   '/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/listas': typeof AuthenticatedGestorListasRoute
   '/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -574,6 +583,7 @@ export interface FileRoutesById {
   '/_authenticated/_gestor/equipe': typeof AuthenticatedGestorEquipeRoute
   '/_authenticated/_gestor/importar': typeof AuthenticatedGestorImportarRoute
   '/_authenticated/_gestor/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/_authenticated/_gestor/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/_authenticated/_gestor/listas': typeof AuthenticatedGestorListasRoute
   '/_authenticated/_gestor/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/_authenticated/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -638,6 +648,7 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/importar'
     | '/importar-historico'
+    | '/importar-pontos'
     | '/listas'
     | '/relatorios'
     | '/briefings/$briefingId'
@@ -700,6 +711,7 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/importar'
     | '/importar-historico'
+    | '/importar-pontos'
     | '/listas'
     | '/relatorios'
     | '/briefings/$briefingId'
@@ -764,6 +776,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_gestor/equipe'
     | '/_authenticated/_gestor/importar'
     | '/_authenticated/_gestor/importar-historico'
+    | '/_authenticated/_gestor/importar-pontos'
     | '/_authenticated/_gestor/listas'
     | '/_authenticated/_gestor/relatorios'
     | '/_authenticated/briefings/$briefingId'
@@ -976,6 +989,13 @@ declare module '@tanstack/react-router' {
       path: '/importar-historico'
       fullPath: '/importar-historico'
       preLoaderRoute: typeof AuthenticatedGestorImportarHistoricoRouteImport
+      parentRoute: typeof AuthenticatedGestorRouteRoute
+    }
+    '/_authenticated/_gestor/importar-pontos': {
+      id: '/_authenticated/_gestor/importar-pontos'
+      path: '/importar-pontos'
+      fullPath: '/importar-pontos'
+      preLoaderRoute: typeof AuthenticatedGestorImportarPontosRouteImport
       parentRoute: typeof AuthenticatedGestorRouteRoute
     }
     '/_authenticated/_gestor/listas': {
@@ -1259,6 +1279,7 @@ interface AuthenticatedGestorRouteRouteChildren {
   AuthenticatedGestorEquipeRoute: typeof AuthenticatedGestorEquipeRoute
   AuthenticatedGestorImportarRoute: typeof AuthenticatedGestorImportarRoute
   AuthenticatedGestorImportarHistoricoRoute: typeof AuthenticatedGestorImportarHistoricoRoute
+  AuthenticatedGestorImportarPontosRoute: typeof AuthenticatedGestorImportarPontosRoute
   AuthenticatedGestorListasRoute: typeof AuthenticatedGestorListasRoute
   AuthenticatedGestorRelatoriosRoute: typeof AuthenticatedGestorRelatoriosRoute
 }
@@ -1271,6 +1292,8 @@ const AuthenticatedGestorRouteRouteChildren: AuthenticatedGestorRouteRouteChildr
     AuthenticatedGestorImportarRoute: AuthenticatedGestorImportarRoute,
     AuthenticatedGestorImportarHistoricoRoute:
       AuthenticatedGestorImportarHistoricoRoute,
+    AuthenticatedGestorImportarPontosRoute:
+      AuthenticatedGestorImportarPontosRoute,
     AuthenticatedGestorListasRoute: AuthenticatedGestorListasRoute,
     AuthenticatedGestorRelatoriosRoute: AuthenticatedGestorRelatoriosRoute,
   }

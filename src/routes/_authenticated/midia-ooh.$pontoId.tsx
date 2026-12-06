@@ -85,6 +85,9 @@ function formDoPonto(p: PontoMidia | undefined): PontoForm {
     iluminado: p?.iluminado ?? false,
     status: p?.status ?? "Ativo",
     observacao: p?.observacao ?? "",
+    proprietario: p?.proprietario ?? "",
+    tamanhoImpressao: p?.tamanhoImpressao ?? "",
+    estrutura: p?.estrutura ?? "",
   };
 }
 
@@ -264,6 +267,9 @@ function Editor({ tipos, doc }: { tipos: TipoMidia[]; doc: PontoMidia | undefine
           />
           Iluminado
         </label>
+        {campo("tamanhoImpressao", "Tamanho de impressão")}
+        {campo("estrutura", "Estrutura")}
+        <div className="sm:col-span-2">{campo("proprietario", "Proprietário da área")}</div>
       </section>
 
       <section className="grid gap-4 rounded-2xl border bg-card p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
