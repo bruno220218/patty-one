@@ -34,6 +34,7 @@ import {
   duplicarLinha,
   idsComAlertaPendente,
   linhaComEquipe,
+  linhaDaLiberacao,
   linhaVazia,
   ordenarPorSetor,
   quantidadeServicosNoDia,
@@ -564,5 +565,47 @@ describe("linhaComEquipe", () => {
         veiculos: [],
       }),
     ).toMatchObject({ liderId: "", ajudantes: [], veiculoId: "" });
+  });
+});
+
+describe("linhaDaLiberacao", () => {
+  it("fills the service from the liberação and keeps its id", () => {
+    const l = linhaDaLiberacao(
+      {
+        id: "lib",
+        numero: 45,
+        cliente: "Loja X",
+        cadastroId: null,
+        endereco: "Rua 1, 100",
+        horarioInstalacao: "após 18h",
+        observacoes: "Levar escada",
+        servicos: "Fachada ACM · Letreiro",
+      },
+      "2026-12-08",
+    );
+    expect(l).toMatchObject({
+      data: "2026-12-08",
+      liberacaoId: "lib",
+      cliente: "Loja X",
+      servico: "Fachada ACM · Letreiro",
+      local: "Rua 1, 100",
+      detalhamento: "Liberação nº 45 · Horário: após 18h · Levar escada",
+      ordemId: "",
+    });
+    expect(
+      linhaDaLiberacao(
+        {
+          id: "x",
+          numero: 7,
+          cliente: "",
+          cadastroId: "c",
+          endereco: "",
+          horarioInstalacao: "",
+          observacoes: "",
+          servicos: " ",
+        },
+        "2026-12-08",
+      ),
+    ).toMatchObject({ servico: "Liberação nº 7", cadastroId: "c", detalhamento: "Liberação nº 7" });
   });
 });

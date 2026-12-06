@@ -103,3 +103,74 @@ export function rotuloDiaQuadro(iso: string): string {
   const dia = new Date(`${iso}T00:00:00Z`).getUTCDay();
   return `${nomes[dia]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 }
+
+type OrdemParaProgramar = {
+  id: string;
+  numero: number;
+  descricao: string;
+  dataPrevista: string | null;
+  clienteNome: string;
+  servicoNome: string;
+  localInstalacao: string;
+};
+type LiberacaoParaProgramar = {
+  id: string;
+  numero: number;
+  cliente: string;
+  endereco: string;
+  dataEntrega: string | null;
+  servicos: string;
+};
+
+export type ItemAProgramar<O, L> = {
+  /** "ordem:<id>" or "liberacao:<id>". */
+  chave: string;
+  rotulo: string;
+  titulo: string;
+  detalhe: string;
+  local: string;
+  prazo: string | null;
+} & ({ tipo: "ordem"; ordem: O } | { tipo: "liberacao"; liberacao: L });
+
+/** Orders and approved liberações still to programme, by deadline (none last). */
+export function itensAProgramar<O extends OrdemParaProgramar, L extends LiberacaoParaProgramar>(
+  ordens: readonly O[],
+  liberacoes: readonly L[],
+): ItemAProgramar<O, L>[] {
+  const itens: ItemAProgramar<O, L>[] = [
+    ...ordens.map((o) => ({
+      chave: `ordem:${o.id}`,
+      rotulo: `OP ${o.numero}`,
+      titulo: o.clienteNome || o.descricao,
+      detalhe: o.servicoNome || o.descricao,
+      local: o.localInstalacao,
+      prazo: o.dataPrevista,
+      tipo: "ordem" as const,
+      ordem: o,
+    })),
+    ...liberacoes.map((l) => ({
+      chave: `liberacao:${l.id}`,
+      rotulo: `Lib. ${l.numero}`,
+      titulo: l.cliente || `Liberação nº ${l.numero}`,
+      detalhe: l.servicos,
+      local: l.endereco,
+      prazo: l.dataEntrega,
+      tipo: "liberacao" as const,
+      liberacao: l,
+    })),
+  ];
+  return itens.sort(
+    (a, b) =>
+      (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999") ||
+      a.rotulo.localeCompare(b.rotulo, "pt-BR", { numeric: true }),
+  );
+}
+
+/** Drop target ids: "dia|<date>" (pipeline column) or "celula|<date>|<team id>" (team grid). */
+export function lerAlvo(alvo: string): { data: string; equipeId: string | null } | null {
+  const [tipo, data, equipeId] = alvo.split("|");
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  if (tipo === "dia") return { data, equipeId: null };
+  if (tipo === "celula") return { data, equipeId: equipeId ?? "" };
+  return null;
+}

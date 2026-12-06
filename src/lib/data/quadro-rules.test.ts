@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { diasDoQuadro, montarQuadro, prazoDaOrdem, rotuloDiaQuadro } from "./quadro-rules";
+import {
+  diasDoQuadro,
+  itensAProgramar,
+  lerAlvo,
+  montarQuadro,
+  prazoDaOrdem,
+  rotuloDiaQuadro,
+} from "./quadro-rules";
 
 const s = (
   id: string,
@@ -89,5 +96,45 @@ describe("quadro da semana", () => {
   it("labels the day", () => {
     expect(rotuloDiaQuadro("2026-12-07")).toBe("seg 07/12");
     expect(rotuloDiaQuadro("2026-12-13")).toBe("dom 13/12");
+  });
+});
+
+describe("a programar", () => {
+  const ordem = (numero: number, dataPrevista: string | null) => ({
+    id: `o${numero}`,
+    numero,
+    descricao: "Lona",
+    dataPrevista,
+    clienteNome: "Loja",
+    servicoNome: "",
+    localInstalacao: "Av. 1",
+  });
+  const lib = (numero: number, dataEntrega: string | null) => ({
+    id: `l${numero}`,
+    numero,
+    cliente: "",
+    endereco: "Rua 2",
+    dataEntrega,
+    servicos: "Fachada",
+  });
+  it("joins orders and liberações by deadline", () => {
+    const itens = itensAProgramar(
+      [ordem(10, null), ordem(11, "2026-12-09")],
+      [lib(5, "2026-12-08"), lib(6, null)],
+    );
+    expect(itens.map((i) => i.rotulo)).toEqual(["Lib. 5", "OP 11", "Lib. 6", "OP 10"]);
+    expect(itens[0]).toMatchObject({
+      chave: "liberacao:l5",
+      titulo: "Liberação nº 5",
+      local: "Rua 2",
+    });
+    expect(itens[1]).toMatchObject({ chave: "ordem:o11", titulo: "Loja", detalhe: "Lona" });
+  });
+  it("reads drop targets", () => {
+    expect(lerAlvo("dia|2026-12-08")).toEqual({ data: "2026-12-08", equipeId: null });
+    expect(lerAlvo("celula|2026-12-08|e1")).toEqual({ data: "2026-12-08", equipeId: "e1" });
+    expect(lerAlvo("celula|2026-12-08|")).toEqual({ data: "2026-12-08", equipeId: "" });
+    expect(lerAlvo("x|2026-12-08")).toBeNull();
+    expect(lerAlvo("dia|ontem")).toBeNull();
   });
 });

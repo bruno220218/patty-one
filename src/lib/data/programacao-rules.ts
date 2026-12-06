@@ -57,6 +57,8 @@ export type LinhaProgramacao = {
   ajudantes: string[];
   veiculoId: string;
   ordemId: string;
+  /** Only when created from an approved liberação without orders (0062); never changed later. */
+  liberacaoId?: string;
   horaInicio: string;
   horaFim: string;
   status: StatusProgramacao;
@@ -453,5 +455,37 @@ export function linhaComEquipe(
     ajudantes: membros.slice(1),
     veiculoId: eq.veiculos[0]?.id ?? l.veiculoId,
     setor: eq.setor || l.setor,
+  };
+}
+
+/** New service from an approved liberação without orders (old ones, approved with a Projeto). */
+export function linhaDaLiberacao(
+  l: {
+    id: string;
+    numero: number;
+    cliente: string;
+    cadastroId: string | null;
+    endereco: string;
+    horarioInstalacao: string;
+    observacoes: string;
+    servicos: string;
+  },
+  data: string,
+): LinhaProgramacao {
+  const servico = l.servicos.trim() || `Liberação nº ${l.numero}`;
+  return {
+    ...linhaVazia(data),
+    liberacaoId: l.id,
+    cadastroId: l.cadastroId ?? "",
+    cliente: l.cliente,
+    servico: servico.length > 200 ? `${servico.slice(0, 197)}…` : servico,
+    detalhamento: [
+      `Liberação nº ${l.numero}`,
+      l.horarioInstalacao.trim() && `Horário: ${l.horarioInstalacao.trim()}`,
+      l.observacoes.trim(),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    local: l.endereco,
   };
 }

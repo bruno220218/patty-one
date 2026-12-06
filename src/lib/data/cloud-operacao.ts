@@ -323,10 +323,26 @@ export interface PlanejamentoPeriodo {
   recursos: Recursos;
 }
 
+/** Approved liberação with no production order and no service yet (0062). */
+export interface LiberacaoAProgramar {
+  id: string;
+  numero: number;
+  modelo: string;
+  cliente: string;
+  cadastroId: string | null;
+  endereco: string;
+  dataEntrega: string | null;
+  horarioInstalacao: string;
+  observacoes: string;
+  servicos: string;
+}
+
 export interface ProgramacaoSemana {
   itens: ServicoProgramado[];
   /** Open production orders with no service from today on and no current appointment. */
   ordensAProgramar: OrdemResumo[];
+  /** Empty before migration 0062. */
+  liberacoesAProgramar: LiberacaoAProgramar[];
   recursos: Recursos;
 }
 
@@ -868,6 +884,7 @@ const linhaParaDb = (l: LinhaProgramacao, posicao: number) => ({
   ajudantes: l.ajudantes,
   veiculo_id: l.veiculoId,
   ordem_id: l.ordemId,
+  liberacao_id: l.liberacaoId ?? "",
   hora_inicio: l.horaInicio,
   hora_fim: l.horaFim,
   status: l.status,
@@ -880,6 +897,27 @@ const RESULTADO_EXCLUSAO: Record<string, string> = {
   desativado: "Já tinha histórico: foi desativado e saiu das listas.",
   excluido: "Excluído.",
 };
+
+/** Approved liberações still to programme; [] while migration 0062 isn't applied. */
+async function liberacoesAProgramar(): Promise<LiberacaoAProgramar[]> {
+  const { data, error } = await db.rpc("liberacoes_a_programar");
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return [];
+    throw dbError(error);
+  }
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: txt(r["id"]),
+    numero: num(r["numero"]),
+    modelo: txt(r["modelo"]),
+    cliente: txt(r["cliente"]),
+    cadastroId: txtOuNull(r["cadastro_id"]),
+    endereco: txt(r["endereco"]),
+    dataEntrega: txtOuNull(r["data_entrega"]),
+    horarioInstalacao: txt(r["horario_instalacao"]),
+    observacoes: txt(r["observacoes"]),
+    servicos: txt(r["servicos"]),
+  }));
+}
 
 // ---------- Repositório ----------
 
@@ -1382,7 +1420,7 @@ export const operacaoRepository = {
   async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
     const recursos = await carregarRecursos();
     const hoje = hojeISO();
-    const [itens, abertas, comServico, comAgenda] = await Promise.all([
+    const [itens, abertas, comServico, comAgenda, liberacoes] = await Promise.all([
       carregarServicos(
         db
           .from("programacao_servicos")
@@ -1418,9 +1456,11 @@ export const operacaoRepository = {
           .gte("data_fim", hoje)
           .not("ordem_id", "is", null),
       ),
+      liberacoesAProgramar(),
     ]);
     return {
       itens,
+      liberacoesAProgramar: liberacoes,
       ordensAProgramar: ordensSemProgramacao(
         abertas,
         [...comServico, ...comAgenda].map((r) => txt(r["ordem_id"])),

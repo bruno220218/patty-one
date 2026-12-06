@@ -7,6 +7,8 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  Columns3,
+  GripVertical,
   LayoutGrid,
   Loader2,
   MapPin,
@@ -14,6 +16,7 @@ import {
   Truck,
   UsersRound,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +34,7 @@ import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { selectClass, TOM, TOM_STATUS_PROGRAMACAO } from "@/components/app/operacao-ui";
 import { linhaDaOrdem } from "@/components/app/programacao-formulario";
 import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
+import { ArrastarProvider, useAlvoArrasto, useArrastavel } from "@/components/app/arrastar";
 import { useCurrentUser, useDataAction, useProgramacaoSemana, useSetores } from "@/hooks/use-data";
 import {
   adicionarDias,
@@ -40,7 +44,10 @@ import {
   diasDoQuadro,
   hojeISO,
   inicioDaSemana,
+  itensAProgramar,
+  lerAlvo,
   linhaComEquipe,
+  linhaDaLiberacao,
   linhaDoServico,
   montarQuadro,
   nomesDosSetores,
@@ -48,13 +55,19 @@ import {
   prazoDaOrdem,
   rotuloDiaQuadro,
   STATUS_PROGRAMACAO,
+  type Equipe,
+  type LiberacaoAProgramar,
+  type LinhaProgramacao,
   type OrdemResumo,
   type ProgramacaoSemana,
+  type Recursos,
   type ServicoProgramado,
+  type ItemAProgramar,
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-type Busca = { data: string; setor: string };
+type Modo = "equipes" | "pipeline";
+type Busca = { data: string; setor: string; modo: Modo };
 
 export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
   validateSearch: (s: Record<string, unknown>): Busca => ({
@@ -63,6 +76,7 @@ export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
         ? s["data"]
         : hojeISO(),
     setor: typeof s["setor"] === "string" ? s["setor"] : "",
+    modo: s["modo"] === "pipeline" ? "pipeline" : "equipes",
   }),
   head: () => ({
     meta: [{ title: "Quadro da semana — Patty One" }, { name: "robots", content: "noindex" }],
@@ -70,8 +84,30 @@ export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
   component: QuadroPage,
 });
 
-/** What the "Programar" dialog starts with: an order, and/or a day and team (cell "+"). */
-type Programar = { ordemId: string; data: string; equipeId: string };
+type Item = ItemAProgramar<OrdemResumo, LiberacaoAProgramar>;
+/** What is being dragged. */
+type Arrastado = { tipo: "servico"; id: string } | { tipo: "item"; chave: string };
+/** What the "Programar" dialog starts with. */
+type Programar = { chave: string; data: string; equipeId: string };
+
+const RECURSOS_VAZIOS: Recursos = {
+  colaboradores: [],
+  veiculos: [],
+  equipes: [],
+  servicos: [],
+  produtos: [],
+};
+
+/** The new service of an order or liberação on that day, with that team. */
+function linhaDoItem(item: Item, data: string, equipe: Equipe): LinhaProgramacao {
+  const base =
+    item.tipo === "ordem" ? linhaDaOrdem(item.ordem, data) : linhaDaLiberacao(item.liberacao, data);
+  return linhaComEquipe(base, equipe);
+}
+
+const proximaPosicao = (itens: ServicoProgramado[], data: string, setor: string) =>
+  Math.max(0, ...itens.filter((s) => s.data === data && s.setor === setor).map((s) => s.posicao)) +
+  1;
 
 function QuadroPage() {
   const search = Route.useSearch();
@@ -84,6 +120,8 @@ function QuadroPage() {
   const { data: dados, isPending, error } = useProgramacaoSemana(inicio, fim);
   const [aberto, setAberto] = useState<ServicoProgramado | null>(null);
   const [programar, setProgramar] = useState<Programar | null>(null);
+  const [ultimaEquipe, setUltimaEquipe] = useState("");
+  const { salvar, dialogo } = useSalvarServicoVerificado(dados?.recursos ?? RECURSOS_VAZIOS);
   const podeGerir = canGerirOperacao(me);
   const hoje = hojeISO();
   const irPara = (data: string) => void navegar({ search: (a) => ({ ...a, data }) });
@@ -93,13 +131,59 @@ function QuadroPage() {
     () => (dados ? montarQuadro(dados.itens, dados.recursos.equipes, dias, search.setor) : []),
     [dados, dias, search.setor],
   );
+  const itens = useMemo(
+    () => (dados ? itensAProgramar(dados.ordensAProgramar, dados.liberacoesAProgramar) : []),
+    [dados],
+  );
   const servicoAberto = aberto && dados?.itens.find((s) => s.id === aberto.id);
+
+  async function programarDireto(item: Item, data: string, equipe: Equipe) {
+    if (!dados) return;
+    const linha = linhaDoItem(item, data, equipe);
+    setUltimaEquipe(equipe.id);
+    await salvar(
+      linha,
+      proximaPosicao(dados.itens, data, linha.setor),
+      `${item.rotulo} programada para ${dataCurtaBR(data)} (${equipe.nome}).`,
+    );
+  }
+
+  function soltar(dado: Arrastado, alvoTexto: string) {
+    if (!dados) return;
+    const alvo = lerAlvo(alvoTexto);
+    if (!alvo) return;
+    if (alvo.data < hoje) {
+      toast.error("Não dá para programar num dia que já passou.");
+      return;
+    }
+    const equipeAlvo = alvo.equipeId
+      ? dados.recursos.equipes.find((e) => e.id === alvo.equipeId)
+      : undefined;
+    if (dado.tipo === "servico") {
+      const s = dados.itens.find((x) => x.id === dado.id);
+      if (!s) return;
+      const trocaEquipe = Boolean(equipeAlvo && equipeAlvo.id !== s.equipeId);
+      if (s.data === alvo.data && !trocaEquipe) return;
+      const base = { ...linhaDoServico(s), data: alvo.data };
+      const linha = trocaEquipe && equipeAlvo ? linhaComEquipe(base, equipeAlvo) : base;
+      void salvar(
+        linha,
+        s.posicao,
+        `Movido para ${dataCurtaBR(alvo.data)}${trocaEquipe ? ` (${equipeAlvo?.nome})` : ""}.`,
+      );
+      return;
+    }
+    const item = itens.find((i) => i.chave === dado.chave);
+    if (!item) return;
+    if (equipeAlvo) void programarDireto(item, alvo.data, equipeAlvo);
+    else setProgramar({ chave: item.chave, data: alvo.data, equipeId: ultimaEquipe });
+  }
 
   return (
     <>
       <PageHeader
         title="Quadro da semana"
-        description="Cada equipe numa linha e os dias da semana nas colunas. Toque num serviço para mudar a situação ou mover para outro dia ou equipe."
+        description="Arraste para programar: segure o cartão (no celular, mantenha o dedo um instante) e solte no dia ou na equipe. Toque num serviço para mudar a situação."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
@@ -146,19 +230,45 @@ function QuadroPage() {
               {dataCurtaBR(inicio).slice(0, 5)} a {dataCurtaBR(dias[dias.length - 1] ?? fim)}
             </h2>
           </div>
-          <select
-            aria-label="Setor"
-            className={cn(selectClass, "w-52")}
-            value={search.setor}
-            onChange={(e) => void navegar({ search: (a) => ({ ...a, setor: e.target.value }) })}
-          >
-            <option value="">Todos os setores</option>
-            {setores.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border bg-muted p-1">
+              {(
+                [
+                  ["equipes", "Por equipe", LayoutGrid],
+                  ["pipeline", "Pipeline", Columns3],
+                ] as const
+              ).map(([modo, label, Icone]) => (
+                <button
+                  key={modo}
+                  type="button"
+                  aria-pressed={search.modo === modo}
+                  onClick={() => void navegar({ search: (a) => ({ ...a, modo }) })}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition",
+                    search.modo === modo
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icone className="size-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Setor"
+              className={cn(selectClass, "w-48")}
+              value={search.setor}
+              onChange={(e) => void navegar({ search: (a) => ({ ...a, setor: e.target.value }) })}
+            >
+              <option value="">Todos os setores</option>
+              {setores.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {isPending ? (
@@ -170,139 +280,204 @@ function QuadroPage() {
             description={error.message}
           />
         ) : (
-          <>
-            {podeGerir && (
-              <OrdensAProgramar
-                ordens={dados.ordensAProgramar}
+          <ArrastarProvider<Arrastado> onSoltar={soltar}>
+            {search.modo === "pipeline" ? (
+              <Pipeline
+                dados={dados}
+                dias={dias}
+                setor={search.setor}
                 hoje={hoje}
-                onProgramar={(o) =>
+                itens={itens}
+                podeGerir={podeGerir}
+                onAbrir={setAberto}
+                onProgramar={(item) =>
                   setProgramar({
-                    ordemId: o.id,
+                    chave: item.chave,
                     data: dias.includes(hoje) ? hoje : inicio,
-                    equipeId: "",
+                    equipeId: ultimaEquipe,
                   })
                 }
               />
-            )}
-            {linhas.length === 0 ? (
-              <EmptyState
-                icon={UsersRound}
-                title="Nenhuma equipe neste setor"
-                description="Cadastre as equipes em Equipes de planejamento ou escolha outro setor."
-              />
             ) : (
-              <div className="overflow-x-auto rounded-xl border bg-card">
-                <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
-                  <thead>
-                    <tr className="bg-muted/60 text-xs text-muted-foreground">
-                      <th className="sticky left-0 z-10 w-36 bg-muted p-2 text-left">Equipe</th>
-                      {dias.map((d) => (
-                        <th
-                          key={d}
-                          className={cn(
-                            "p-2 text-left font-medium capitalize",
-                            d === hoje && "bg-primary/10 text-primary",
-                          )}
-                        >
-                          <Link
-                            to="/planejamento/programacao"
-                            search={{ data: d, aba: "lancamento" }}
-                            className="hover:underline"
-                          >
-                            {rotuloDiaQuadro(d)}
-                          </Link>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {linhas.map((l) => (
-                      <tr key={l.equipeId || "sem-equipe"} className="border-t align-top">
-                        <th className="sticky left-0 z-10 bg-card p-2 text-left font-medium">
-                          <span className="block truncate" title={l.titulo}>
-                            {l.titulo}
-                          </span>
-                          {!search.setor && l.setor && (
-                            <span className="block truncate text-xs font-normal text-muted-foreground">
-                              {l.setor}
-                            </span>
-                          )}
-                        </th>
-                        {dias.map((d) => (
-                          <td
-                            key={d}
-                            className={cn(
-                              "border-l p-1.5",
-                              d === hoje && "bg-primary/5",
-                              d < hoje && "bg-muted/30",
-                            )}
-                          >
-                            <div className="space-y-1">
-                              {l.dias[d]!.map((s) => (
-                                <CartaoServico
-                                  key={s.id}
-                                  servico={s}
-                                  onAbrir={() => setAberto(s)}
-                                />
-                              ))}
-                              {podeGerir && l.equipeId && d >= hoje && (
-                                <button
-                                  type="button"
-                                  aria-label={`Programar para ${l.titulo} em ${rotuloDiaQuadro(d)}`}
-                                  onClick={() =>
-                                    setProgramar({ ordemId: "", data: d, equipeId: l.equipeId })
-                                  }
-                                  className="flex h-7 w-full items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
-                                >
-                                  <Plus className="size-3.5" />
-                                </button>
+              <div className="space-y-5">
+                {podeGerir && (
+                  <AProgramarPainel
+                    itens={itens}
+                    hoje={hoje}
+                    onProgramar={(item) =>
+                      setProgramar({
+                        chave: item.chave,
+                        data: dias.includes(hoje) ? hoje : inicio,
+                        equipeId: ultimaEquipe,
+                      })
+                    }
+                  />
+                )}
+                {linhas.length === 0 ? (
+                  <EmptyState
+                    icon={UsersRound}
+                    title="Nenhuma equipe neste setor"
+                    description="Cadastre as equipes em Equipes de planejamento ou escolha outro setor."
+                  />
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border bg-card">
+                    <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
+                      <thead>
+                        <tr className="bg-muted/60 text-xs text-muted-foreground">
+                          <th className="sticky left-0 z-10 w-36 bg-muted p-2 text-left">Equipe</th>
+                          {dias.map((d) => (
+                            <th
+                              key={d}
+                              className={cn(
+                                "p-2 text-left font-medium capitalize",
+                                d === hoje && "bg-primary/10 text-primary",
                               )}
-                            </div>
-                          </td>
+                            >
+                              <Link
+                                to="/planejamento/programacao"
+                                search={{ data: d, aba: "lancamento" }}
+                                className="hover:underline"
+                              >
+                                {rotuloDiaQuadro(d)}
+                              </Link>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {linhas.map((l) => (
+                          <tr key={l.equipeId || "sem-equipe"} className="border-t align-top">
+                            <th className="sticky left-0 z-10 bg-card p-2 text-left font-medium">
+                              <span className="block truncate" title={l.titulo}>
+                                {l.titulo}
+                              </span>
+                              {!search.setor && l.setor && (
+                                <span className="block truncate text-xs font-normal text-muted-foreground">
+                                  {l.setor}
+                                </span>
+                              )}
+                            </th>
+                            {dias.map((d) => (
+                              <Celula
+                                key={d}
+                                id={podeGerir && d >= hoje ? `celula|${d}|${l.equipeId}` : null}
+                                className={cn(
+                                  "border-l p-1.5",
+                                  d === hoje && "bg-primary/5",
+                                  d < hoje && "bg-muted/30",
+                                )}
+                                as="td"
+                              >
+                                <div className="space-y-1">
+                                  {l.dias[d]!.map((s) => (
+                                    <CartaoServico
+                                      key={s.id}
+                                      servico={s}
+                                      arrastavel={podeGerir}
+                                      onAbrir={() => setAberto(s)}
+                                    />
+                                  ))}
+                                  {podeGerir && l.equipeId && d >= hoje && (
+                                    <button
+                                      type="button"
+                                      aria-label={`Programar para ${l.titulo} em ${rotuloDiaQuadro(d)}`}
+                                      onClick={() =>
+                                        setProgramar({ chave: "", data: d, equipeId: l.equipeId })
+                                      }
+                                      className="flex h-7 w-full items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
+                                    >
+                                      <Plus className="size-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </Celula>
+                            ))}
+                          </tr>
                         ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
-            {servicoAberto && (
-              <ServicoDialog
-                servico={servicoAberto}
-                dados={dados}
-                podeMover={podeGerir}
-                podeMudarStatus={canExecutarOperacao(me)}
-                onFechar={() => setAberto(null)}
-              />
-            )}
-            {programar && (
-              <ProgramarDialog
-                inicial={programar}
-                dados={dados}
-                dias={dias}
-                onFechar={() => setProgramar(null)}
-              />
-            )}
-          </>
+          </ArrastarProvider>
         )}
+        {dados && servicoAberto && (
+          <ServicoDialog
+            servico={servicoAberto}
+            dados={dados}
+            podeMover={podeGerir}
+            podeMudarStatus={canExecutarOperacao(me)}
+            onFechar={() => setAberto(null)}
+          />
+        )}
+        {dados && programar && (
+          <ProgramarDialog
+            inicial={programar}
+            dados={dados}
+            itens={itens}
+            dias={dias}
+            onProgramado={setUltimaEquipe}
+            onFechar={() => setProgramar(null)}
+          />
+        )}
+        {dialogo}
       </div>
     </>
   );
 }
 
+/** A drop target (`id` null = not droppable), highlighted while something is over it. */
+function Celula({
+  id,
+  as: Tag = "div",
+  className,
+  children,
+}: {
+  id: string | null;
+  as?: "div" | "td";
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const { sobre, arrastando } = useAlvoArrasto(id ?? "");
+  return (
+    <Tag
+      data-solta={id ?? undefined}
+      className={cn(
+        className,
+        id && arrastando && "outline-1 outline-primary/30 outline-dashed",
+        id && sobre && "bg-primary/15 outline-2 outline-primary outline-solid",
+      )}
+    >
+      {children}
+    </Tag>
+  );
+}
+
 function CartaoServico({
   servico: s,
+  arrastavel,
+  mostrarEquipe = false,
   onAbrir,
 }: {
   servico: ServicoProgramado;
+  arrastavel: boolean;
+  mostrarEquipe?: boolean;
   onAbrir: () => void;
 }) {
+  const arrastar = useArrastavel(
+    { tipo: "servico", id: s.id } satisfies Arrastado,
+    s.cliente || s.servico,
+    arrastavel,
+  );
   return (
     <button
       type="button"
       onClick={onAbrir}
+      {...arrastar}
       className={cn(
         "block w-full rounded-md border px-2 py-1 text-left text-xs leading-snug",
+        arrastavel && "cursor-grab touch-manipulation",
         TOM_STATUS_PROGRAMACAO[s.status],
       )}
     >
@@ -314,68 +489,193 @@ function CartaoServico({
         {s.cliente ? s.servico : s.status}
         {s.ordemNumero ? ` · OP ${s.ordemNumero}` : ""}
       </span>
+      {mostrarEquipe && (
+        <span className="mt-0.5 block truncate text-[11px] font-medium text-foreground/70">
+          {s.equipeNome || s.liderNome || "Sem equipe"}
+        </span>
+      )}
     </button>
   );
 }
 
-function OrdensAProgramar({
-  ordens,
+function CartaoItem({
+  item,
   hoje,
   onProgramar,
 }: {
-  ordens: OrdemResumo[];
+  item: Item;
   hoje: string;
-  onProgramar: (o: OrdemResumo) => void;
+  onProgramar: () => void;
+}) {
+  const prazo = prazoDaOrdem(item.prazo, hoje);
+  const arrastar = useArrastavel(
+    { tipo: "item", chave: item.chave } satisfies Arrastado,
+    `${item.rotulo} · ${item.titulo}`,
+  );
+  return (
+    <div
+      {...arrastar}
+      className="flex cursor-grab touch-manipulation items-start gap-1.5 rounded-lg border bg-card p-2"
+    >
+      <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="truncate font-medium">
+          {item.rotulo} · {item.titulo}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {[item.detalhe, item.local].filter(Boolean).join(" · ") || "—"}
+        </p>
+        <Badge variant="outline" className={cn("mt-1", TOM[prazo.tom])}>
+          {prazo.texto}
+        </Badge>
+      </div>
+      <Button size="sm" variant="outline" className="h-7 px-2" onClick={onProgramar}>
+        Programar
+      </Button>
+    </div>
+  );
+}
+
+function AProgramarPainel({
+  itens,
+  hoje,
+  onProgramar,
+}: {
+  itens: Item[];
+  hoje: string;
+  onProgramar: (item: Item) => void;
 }) {
   const [todas, setTodas] = useState(false);
-  if (!ordens.length) return null;
-  const visiveis = todas ? ordens : ordens.slice(0, 6);
-  const atrasadas = ordens.filter((o) => prazoDaOrdem(o.dataPrevista, hoje).tom === "perigo");
+  if (!itens.length) return null;
+  const visiveis = todas ? itens : itens.slice(0, 6);
+  const vencidas = itens.filter((i) => prazoDaOrdem(i.prazo, hoje).tom === "perigo").length;
   return (
     <section className="space-y-2 rounded-xl border bg-card p-4">
       <h3 className="flex flex-wrap items-center gap-2 font-semibold">
-        <ClipboardList className="size-4 text-primary" />
-        Ordens a programar ({ordens.length})
-        {atrasadas.length > 0 && (
+        <ClipboardList className="size-4 text-primary" />A programar ({itens.length})
+        {vencidas > 0 && (
           <Badge variant="outline" className={TOM.perigo}>
-            {atrasadas.length} com prazo vencido
+            {vencidas} com prazo vencido
           </Badge>
         )}
       </h3>
       <p className="text-xs text-muted-foreground">
-        Ordens abertas sem serviço programado de hoje em diante. Toque em Programar para escolher o
-        dia e a equipe.
+        Ordens de produção e liberações aprovadas que ainda não têm serviço programado. Arraste para
+        o dia da equipe ou toque em Programar.
       </p>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {visiveis.map((o) => {
-          const prazo = prazoDaOrdem(o.dataPrevista, hoje);
-          return (
-            <li key={o.id} className="flex items-start gap-2 rounded-lg border p-2.5">
-              <div className="min-w-0 flex-1 text-sm">
-                <p className="truncate font-medium">
-                  OP {o.numero} · {o.clienteNome || o.descricao}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {o.servicoNome || o.descricao}
-                  {o.localInstalacao ? ` · ${o.localInstalacao}` : ""}
-                </p>
-                <Badge variant="outline" className={cn("mt-1", TOM[prazo.tom])}>
-                  {prazo.texto}
-                </Badge>
-              </div>
-              <Button size="sm" onClick={() => onProgramar(o)}>
-                Programar
-              </Button>
-            </li>
-          );
-        })}
+        {visiveis.map((item) => (
+          <li key={item.chave}>
+            <CartaoItem item={item} hoje={hoje} onProgramar={() => onProgramar(item)} />
+          </li>
+        ))}
       </ul>
-      {ordens.length > 6 && (
+      {itens.length > 6 && (
         <Button variant="ghost" size="sm" onClick={() => setTodas((t) => !t)}>
-          {todas ? "Mostrar menos" : `Ver todas (${ordens.length})`}
+          {todas ? "Mostrar menos" : `Ver todas (${itens.length})`}
         </Button>
       )}
     </section>
+  );
+}
+
+function Pipeline({
+  dados,
+  dias,
+  setor,
+  hoje,
+  itens,
+  podeGerir,
+  onAbrir,
+  onProgramar,
+}: {
+  dados: ProgramacaoSemana;
+  dias: string[];
+  setor: string;
+  hoje: string;
+  itens: Item[];
+  podeGerir: boolean;
+  onAbrir: (s: ServicoProgramado) => void;
+  onProgramar: (item: Item) => void;
+}) {
+  const porDia = (d: string) =>
+    dados.itens
+      .filter((s) => s.data === d && (!setor || s.setor === setor))
+      .sort(
+        (a, b) =>
+          (a.equipeNome || "~").localeCompare(b.equipeNome || "~", "pt-BR") ||
+          (a.horaInicio ?? "99").localeCompare(b.horaInicio ?? "99") ||
+          a.posicao - b.posicao,
+      );
+  return (
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+      {podeGerir && (
+        <section className="flex w-72 shrink-0 flex-col rounded-xl border bg-muted/40">
+          <h3 className="flex items-center gap-2 border-b p-3 text-sm font-semibold">
+            <ClipboardList className="size-4 text-primary" />A programar
+            <Badge variant="secondary">{itens.length}</Badge>
+          </h3>
+          <div className="max-h-[70vh] space-y-2 overflow-y-auto p-2">
+            {itens.length ? (
+              itens.map((item) => (
+                <CartaoItem
+                  key={item.chave}
+                  item={item}
+                  hoje={hoje}
+                  onProgramar={() => onProgramar(item)}
+                />
+              ))
+            ) : (
+              <p className="p-2 text-xs text-muted-foreground">Nada esperando programação.</p>
+            )}
+          </div>
+        </section>
+      )}
+      {dias.map((d) => {
+        const servicos = porDia(d);
+        return (
+          <Celula
+            key={d}
+            id={podeGerir && d >= hoje ? `dia|${d}` : null}
+            className={cn(
+              "flex w-60 shrink-0 flex-col rounded-xl border bg-card",
+              d === hoje && "border-primary/50",
+              d < hoje && "opacity-70",
+            )}
+          >
+            <h3
+              className={cn(
+                "flex items-center justify-between border-b p-3 text-sm font-semibold capitalize",
+                d === hoje && "text-primary",
+              )}
+            >
+              <Link
+                to="/planejamento/programacao"
+                search={{ data: d, aba: "lancamento" }}
+                className="hover:underline"
+              >
+                {d === hoje ? "Hoje" : d === adicionarDias(hoje, 1) ? "Amanhã" : rotuloDiaQuadro(d)}
+              </Link>
+              <Badge variant="secondary">{servicos.length}</Badge>
+            </h3>
+            <div className="min-h-24 max-h-[70vh] flex-1 space-y-1.5 overflow-y-auto p-2">
+              {servicos.map((s) => (
+                <CartaoServico
+                  key={s.id}
+                  servico={s}
+                  arrastavel={podeGerir}
+                  mostrarEquipe
+                  onAbrir={() => onAbrir(s)}
+                />
+              ))}
+              {!servicos.length && d >= hoje && podeGerir && (
+                <p className="py-6 text-center text-xs text-muted-foreground">Solte aqui</p>
+              )}
+            </div>
+          </Celula>
+        );
+      })}
+    </div>
   );
 }
 
@@ -534,36 +834,40 @@ function ServicoDialog({
 function ProgramarDialog({
   inicial,
   dados,
+  itens,
   dias,
+  onProgramado,
   onFechar,
 }: {
   inicial: Programar;
   dados: ProgramacaoSemana;
+  itens: Item[];
   dias: string[];
+  onProgramado: (equipeId: string) => void;
   onFechar: () => void;
 }) {
   const { ocupado, salvar, dialogo } = useSalvarServicoVerificado(dados.recursos);
-  const [ordemId, setOrdemId] = useState(inicial.ordemId);
+  const [chave, setChave] = useState(inicial.chave);
   const [data, setData] = useState(inicial.data);
   const [equipeId, setEquipeId] = useState(inicial.equipeId);
   const [horaInicio, setHoraInicio] = useState("");
   const [horaFim, setHoraFim] = useState("");
   const equipes = dados.recursos.equipes.filter((e) => e.ativo);
-  const ordem = dados.ordensAProgramar.find((o) => o.id === ordemId);
+  const item = itens.find((i) => i.chave === chave);
   const equipe = equipes.find((e) => e.id === equipeId);
   const horarioInvalido =
-    Boolean(horaInicio) !== Boolean(horaFim) || (horaInicio && horaFim <= horaInicio);
+    Boolean(horaInicio) !== Boolean(horaFim) || Boolean(horaInicio && horaFim <= horaInicio);
 
   async function confirmar() {
-    if (!ordem || !equipe) return;
-    const linha = {
-      ...linhaComEquipe(linhaDaOrdem(ordem, data), equipe),
-      horaInicio,
-      horaFim,
-    };
-    const noDia = dados.itens.filter((s) => s.data === data && s.setor === linha.setor);
-    const posicao = Math.max(0, ...noDia.map((s) => s.posicao)) + 1;
-    if (await salvar(linha, posicao, `OP ${ordem.numero} programada para ${dataCurtaBR(data)}.`)) {
+    if (!item || !equipe) return;
+    const linha = { ...linhaDoItem(item, data, equipe), horaInicio, horaFim };
+    const ok = await salvar(
+      linha,
+      proximaPosicao(dados.itens, data, linha.setor),
+      `${item.rotulo} programada para ${dataCurtaBR(data)}.`,
+    );
+    if (ok) {
+      onProgramado(equipe.id);
       onFechar();
     }
   }
@@ -572,46 +876,44 @@ function ProgramarDialog({
     <Dialog open onOpenChange={(a) => !a && !ocupado && onFechar()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Programar ordem</DialogTitle>
+          <DialogTitle>Programar</DialogTitle>
           <DialogDescription>
             O serviço entra na programação do dia com o líder, os ajudantes e o veículo da equipe.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <label className="block text-sm font-medium">
-            Ordem de produção
+            Ordem ou liberação
             <select
               className={cn(selectClass, "mt-1")}
-              value={ordemId}
-              onChange={(e) => setOrdemId(e.target.value)}
+              value={chave}
+              onChange={(e) => setChave(e.target.value)}
             >
-              <option value="">Escolha a ordem…</option>
-              {dados.ordensAProgramar.map((o) => (
-                <option key={o.id} value={o.id}>
-                  OP {o.numero} · {o.clienteNome || o.descricao}
-                  {o.dataPrevista ? ` · prazo ${dataCurtaBR(o.dataPrevista).slice(0, 5)}` : ""}
+              <option value="">Escolha…</option>
+              {itens.map((i) => (
+                <option key={i.chave} value={i.chave}>
+                  {i.rotulo} · {i.titulo}
+                  {i.prazo ? ` · prazo ${dataCurtaBR(i.prazo).slice(0, 5)}` : ""}
                 </option>
               ))}
             </select>
           </label>
-          {ordem && (
+          {item && (item.detalhe || item.local) && (
             <p className="rounded-lg bg-muted p-2 text-xs text-muted-foreground">
-              {[ordem.servicoNome, ordem.descricao, ordem.localInstalacao]
-                .filter(Boolean)
-                .join(" · ")}
+              {[item.detalhe, item.local].filter(Boolean).join(" · ")}
             </p>
           )}
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm font-medium">
               Dia
               <select
-                className={cn(selectClass, "mt-1")}
+                className={cn(selectClass, "mt-1 capitalize")}
                 value={dias.includes(data) ? data : ""}
                 onChange={(e) => e.target.value && setData(e.target.value)}
               >
                 {!dias.includes(data) && <option value="">{dataCurtaBR(data)}</option>}
                 {dias.map((d) => (
-                  <option key={d} value={d} className="capitalize">
+                  <option key={d} value={d}>
                     {rotuloDiaQuadro(d)}
                   </option>
                 ))}
@@ -667,9 +969,9 @@ function ProgramarDialog({
               Preencha início e fim (o fim depois do início), ou deixe os dois vazios.
             </p>
           )}
-          {!dados.ordensAProgramar.length && (
+          {!itens.length && (
             <p className="text-xs text-muted-foreground">
-              Nenhuma ordem esperando programação. Para um serviço sem ordem, use a{" "}
+              Nada esperando programação. Para um serviço sem ordem nem liberação, use a{" "}
               <Link
                 to="/planejamento/programacao"
                 search={{ data, aba: "lancamento" }}
@@ -686,7 +988,7 @@ function ProgramarDialog({
             Cancelar
           </Button>
           <Button
-            disabled={!ordem || !equipe || Boolean(horarioInvalido) || ocupado}
+            disabled={!item || !equipe || horarioInvalido || ocupado}
             onClick={() => void confirmar()}
           >
             {ocupado && <Loader2 className="animate-spin" />}
