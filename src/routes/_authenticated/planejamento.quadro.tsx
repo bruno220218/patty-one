@@ -234,7 +234,7 @@ function QuadroPage() {
               {dataCurtaBR(inicio).slice(0, 5)} a {dataCurtaBR(dias[dias.length - 1] ?? fim)}
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <div className="inline-flex rounded-lg border bg-muted p-1">
               {(
                 [
@@ -261,7 +261,7 @@ function QuadroPage() {
             </div>
             <select
               aria-label="Setor"
-              className={cn(selectClass, "w-48")}
+              className={cn(selectClass, "min-w-0 flex-1 sm:w-48 sm:flex-none")}
               value={search.setor}
               onChange={(e) => void navegar({ search: (a) => ({ ...a, setor: e.target.value }) })}
             >
@@ -324,11 +324,13 @@ function QuadroPage() {
                     description="Cadastre as equipes em Equipes de planejamento ou escolha outro setor."
                   />
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border bg-card">
-                    <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
+                  <div data-rolagem-x className="overflow-x-auto rounded-xl border bg-card">
+                    <table className="w-full min-w-[44rem] table-fixed border-collapse text-sm md:min-w-[56rem]">
                       <thead>
                         <tr className="bg-muted/60 text-xs text-muted-foreground">
-                          <th className="sticky left-0 z-10 w-36 bg-muted p-2 text-left">Equipe</th>
+                          <th className="sticky left-0 z-10 w-28 bg-muted p-2 text-left md:w-36">
+                            Equipe
+                          </th>
                           {dias.map((d) => (
                             <th
                               key={d}
@@ -538,36 +540,40 @@ function CartaoItem({
   return (
     <div
       {...arrastar}
-      className="flex cursor-grab touch-manipulation items-start gap-1.5 rounded-lg border bg-card p-2"
+      className="min-w-0 cursor-grab touch-manipulation overflow-hidden rounded-lg border bg-card p-2.5"
     >
-      <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1 text-sm">
-        <p className="truncate font-medium">
-          {item.rotulo} · {item.titulo}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {[item.detalhe, item.local].filter(Boolean).join(" · ") || "—"}
-        </p>
-        <Badge variant="outline" className={cn("mt-1", TOM[prazo.tom])}>
+      <div className="flex min-w-0 items-start gap-1.5">
+        <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">
+            <span className="text-primary">{item.rotulo}</span> · {item.titulo}
+          </p>
+          <p className="line-clamp-2 text-xs break-words text-muted-foreground">
+            {[item.detalhe, item.local].filter(Boolean).join(" · ") || "—"}
+          </p>
+        </div>
+      </div>
+      <div className="mt-2 space-y-2 pl-5">
+        <Badge variant="outline" className={TOM[prazo.tom]}>
           {prazo.texto}
         </Badge>
-      </div>
-      <div className="flex shrink-0 flex-col gap-1">
-        <Button size="sm" variant="outline" className="h-7 px-2" onClick={onProgramar}>
-          Programar
-        </Button>
-        {item.tipo === "liberacao" && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs text-muted-foreground"
-            disabled={dispensando}
-            onClick={() => void jaFoiFeita(item.liberacao.id)}
-          >
-            {dispensando ? <Loader2 className="animate-spin" /> : <CheckCheck />}
-            Já foi feita
+        <div className="flex gap-2">
+          {item.tipo === "liberacao" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 flex-1 px-2 text-xs"
+              disabled={dispensando}
+              onClick={() => void jaFoiFeita(item.liberacao.id)}
+            >
+              {dispensando ? <Loader2 className="animate-spin" /> : <CheckCheck />}
+              Já foi feita
+            </Button>
+          )}
+          <Button size="sm" className="h-8 flex-1 px-3" onClick={onProgramar}>
+            Programar
           </Button>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -587,7 +593,7 @@ function AProgramarPainel({
   const visiveis = todas ? itens : itens.slice(0, 6);
   const vencidas = itens.filter((i) => prazoDaOrdem(i.prazo, hoje).tom === "perigo").length;
   return (
-    <section className="space-y-2 rounded-xl border bg-card p-4">
+    <section className="min-w-0 space-y-2 rounded-xl border bg-card p-3 sm:p-4">
       <h3 className="flex flex-wrap items-center gap-2 font-semibold">
         <ClipboardList className="size-4 text-primary" />A programar ({itens.length})
         {vencidas > 0 && (
@@ -600,15 +606,21 @@ function AProgramarPainel({
         Ordens de produção e liberações aprovadas que ainda não têm serviço programado. Arraste para
         o dia da equipe ou toque em Programar.
       </p>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {visiveis.map((item) => (
-          <li key={item.chave}>
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {visiveis.map((item, i) => (
+          // On a phone only the first 3 until "Ver todas", so the board stays close.
+          <li key={item.chave} className={cn("min-w-0", !todas && i >= 3 && "hidden sm:block")}>
             <CartaoItem item={item} hoje={hoje} onProgramar={() => onProgramar(item)} />
           </li>
         ))}
       </ul>
-      {itens.length > 6 && (
-        <Button variant="ghost" size="sm" onClick={() => setTodas((t) => !t)}>
+      {itens.length > 3 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn(itens.length <= 6 && "sm:hidden")}
+          onClick={() => setTodas((t) => !t)}
+        >
           {todas ? "Mostrar menos" : `Ver todas (${itens.length})`}
         </Button>
       )}
@@ -645,9 +657,12 @@ function Pipeline({
           a.posicao - b.posicao,
       );
   return (
-    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+    <div
+      data-rolagem-x
+      className="-mx-4 flex items-start snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-3 md:mx-0 md:snap-none md:px-0"
+    >
       {podeGerir && (
-        <section className="flex w-72 shrink-0 flex-col rounded-xl border bg-muted/40">
+        <section className="flex w-[85vw] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 sm:w-72">
           <h3 className="flex items-center gap-2 border-b p-3 text-sm font-semibold">
             <ClipboardList className="size-4 text-primary" />A programar
             <Badge variant="secondary">{itens.length}</Badge>
@@ -675,7 +690,7 @@ function Pipeline({
             key={d}
             id={podeGerir && d >= hoje ? `dia|${d}` : null}
             className={cn(
-              "flex w-60 shrink-0 flex-col rounded-xl border bg-card",
+              "flex w-[78vw] shrink-0 snap-start flex-col rounded-xl border bg-card sm:w-60",
               d === hoje && "border-primary/50",
               d < hoje && "opacity-70",
             )}

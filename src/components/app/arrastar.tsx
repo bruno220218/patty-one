@@ -31,6 +31,33 @@ const SEGURAR_MS = 280;
 const DISTANCIA_MOUSE = 6;
 const TOLERANCIA_TOQUE = 10;
 
+const BORDA = 48;
+const PASSO = 9;
+
+/**
+ * While dragging near an edge, scrolls the horizontal container under the finger
+ * (`data-rolagem-x`) or the page, so a column or day off screen can be reached.
+ */
+function rolarNaBorda(x: number, y: number): boolean {
+  let rolou = false;
+  // The horizontal container at the finger's height (the finger may be on the page margin).
+  const caixa = [...document.querySelectorAll<HTMLElement>("[data-rolagem-x]")].find((el) => {
+    const r = el.getBoundingClientRect();
+    return y >= r.top && y <= r.bottom;
+  });
+  if (caixa) {
+    const r = caixa.getBoundingClientRect();
+    const antes = caixa.scrollLeft;
+    if (x < Math.max(r.left, 0) + BORDA) caixa.scrollLeft -= PASSO;
+    else if (x > Math.min(r.right, window.innerWidth) - BORDA) caixa.scrollLeft += PASSO;
+    rolou = caixa.scrollLeft !== antes;
+  }
+  const antesY = window.scrollY;
+  if (y < BORDA + 40) window.scrollBy(0, -PASSO);
+  else if (y > window.innerHeight - BORDA) window.scrollBy(0, PASSO);
+  return rolou || window.scrollY !== antesY;
+}
+
 const alvoEm = (x: number, y: number) =>
   (document.elementFromPoint(x, y)?.closest("[data-solta]") as HTMLElement | null)?.dataset[
     "solta"
@@ -62,11 +89,20 @@ export function ArrastarProvider<T>({
       const toque = e.pointerType !== "mouse";
       let timer: ReturnType<typeof setTimeout> | undefined;
       let ativo = false;
+      let quadro = 0;
+      const rolar = () => {
+        const atual = ref.current;
+        if (ativo && atual && rolarNaBorda(atual.x, atual.y)) {
+          atualizar({ ...atual, alvo: alvoEm(atual.x, atual.y) });
+        }
+        if (ativo) quadro = requestAnimationFrame(rolar);
+      };
 
       const comecar = (x: number, y: number) => {
         ativo = true;
         navigator.vibrate?.(15);
         atualizar({ dado: dado as T, rotulo, x, y, alvo: alvoEm(x, y) });
+        quadro = requestAnimationFrame(rolar);
       };
       const mover = (ev: PointerEvent) => {
         if (!ativo) {
@@ -91,6 +127,7 @@ export function ArrastarProvider<T>({
       const fim = () => {
         const atual = ref.current;
         if (ativo) {
+          ativo = false;
           clicouAposArrastar.current = true;
           setTimeout(() => (clicouAposArrastar.current = false), 50);
           if (atual?.alvo) soltar.current(atual.dado, atual.alvo);
@@ -99,6 +136,7 @@ export function ArrastarProvider<T>({
       };
       function limpar() {
         clearTimeout(timer);
+        cancelAnimationFrame(quadro);
         window.removeEventListener("pointermove", mover);
         window.removeEventListener("pointerup", fim);
         window.removeEventListener("pointercancel", cancelar);
@@ -132,7 +170,7 @@ export function ArrastarProvider<T>({
 
   return (
     <Ctx.Provider value={{ iniciar, alvo: arrasto?.alvo ?? null, arrastando: Boolean(arrasto) }}>
-      <div className={cn(arrasto && "select-none")}>{children}</div>
+      <div className={cn(arrasto && "select-none [&_[data-rolagem-x]]:snap-none")}>{children}</div>
       {arrasto &&
         createPortal(
           <div
