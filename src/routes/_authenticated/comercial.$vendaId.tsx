@@ -22,6 +22,7 @@ import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ClientePicker, OrdemStatusBadge, selectClass } from "@/components/app/operacao-ui";
 import { VendaStatusBadge } from "@/components/app/venda-status";
+import { ItemMidiaCampos } from "@/components/app/venda-item-midia";
 import { LiberacaoStatusBadge } from "@/components/app/liberacao-status";
 import { PrazoPedidoSection } from "@/components/app/prazo-pedido";
 import { VinculosBriefingVisita } from "@/components/app/vinculos-briefing-visita";
@@ -520,36 +521,12 @@ function Editor({
               )}
             </div>
             {it.categoria === "Mídia OOH" && (
-              <>
-                <Input
-                  aria-label={`Ponto do item ${i + 1}`}
-                  placeholder="Ponto (ex.: Outdoor 9x3 — Av. Brasil, 1200)"
-                  className="md:col-span-6"
-                  value={it.ponto}
-                  disabled={itensBloqueados}
-                  onChange={(e) => setItem(i, { ponto: e.target.value })}
-                />
-                <label className="flex items-center gap-2 text-sm md:col-span-3">
-                  De
-                  <Input
-                    type="date"
-                    aria-label={`Início do período do item ${i + 1}`}
-                    value={it.periodoInicio}
-                    disabled={itensBloqueados}
-                    onChange={(e) => setItem(i, { periodoInicio: e.target.value })}
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-sm md:col-span-3">
-                  até
-                  <Input
-                    type="date"
-                    aria-label={`Fim do período do item ${i + 1}`}
-                    value={it.periodoFim}
-                    disabled={itensBloqueados}
-                    onChange={(e) => setItem(i, { periodoFim: e.target.value })}
-                  />
-                </label>
-              </>
+              <ItemMidiaCampos
+                item={it}
+                indice={i}
+                disabled={itensBloqueados}
+                onChange={(patch) => setItem(i, patch)}
+              />
             )}
           </div>
         ))}

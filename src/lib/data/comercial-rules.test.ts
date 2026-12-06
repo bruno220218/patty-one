@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  bissemanaDoPeriodo,
+  bissemanasParaVenda,
   canVender,
+  descricaoComProduto,
   dataSige,
   itemVazio,
   moedaSige,
@@ -8,6 +11,9 @@ import {
   parseValor,
   podeGerarPedido,
   prepararHistoricoSige,
+  produtoDoItem,
+  produtoPorBissemana,
+  rotuloBissemanaVenda,
   totaisVenda,
   totalItem,
   ultimoPrazo,
@@ -166,5 +172,48 @@ describe("opcoesVendedor", () => {
   it("keeps a saved name that is not on the list", () => {
     expect(opcoesVendedor(lista, "Douglas")).toEqual(["Douglas", "ELIZETE", "MEIRE"]);
     expect(opcoesVendedor(lista, "meire")).toEqual(["meire", "ELIZETE", "MEIRE"]);
+  });
+});
+
+describe("item Mídia OOH", () => {
+  const produtos = ["Outdoor", "Front-light", "Painel de LED", "Empena"];
+  it("finds the product at the start of the description", () => {
+    expect(produtoDoItem("Outdoor", produtos)).toBe("Outdoor");
+    expect(produtoDoItem("outdoor - Av. Brasil", produtos)).toBe("Outdoor");
+    expect(produtoDoItem("Painel de LED 30s", produtos)).toBe("Painel de LED");
+    expect(produtoDoItem("Outdoors diversos", produtos)).toBe("");
+    expect(produtoDoItem("", produtos)).toBe("");
+  });
+  it("puts the product in the description and keeps the typed text", () => {
+    expect(descricaoComProduto("", "Outdoor", produtos)).toBe("Outdoor");
+    expect(descricaoComProduto("Av. Brasil", "Outdoor", produtos)).toBe("Outdoor - Av. Brasil");
+    expect(descricaoComProduto("Outdoor - Av. Brasil", "Empena", produtos)).toBe(
+      "Empena - Av. Brasil",
+    );
+    expect(descricaoComProduto("Outdoor - Av. Brasil", "", produtos)).toBe("Av. Brasil");
+  });
+  it("sells outdoor by bi-semana", () => {
+    expect(produtoPorBissemana("Outdoor")).toBe(true);
+    expect(produtoPorBissemana("Painel de LED")).toBe(false);
+  });
+  const cal = [
+    { ano: 2026, numero: 26, codigoSige: 52, inicio: "2026-12-14", fim: "2026-12-27" },
+    { ano: 2027, numero: 1, codigoSige: 2, inicio: "2026-12-28", fim: "2027-01-10" },
+    { ano: 2027, numero: 2, codigoSige: 4, inicio: "2027-01-11", fim: "2027-01-24" },
+    { ano: 2026, numero: 1, codigoSige: 2, inicio: "2025-12-29", fim: "2026-01-11" },
+  ];
+  it("labels like the Patty calendar", () => {
+    expect(rotuloBissemanaVenda(cal[1]!)).toBe("02/27 · 28/12 a 10/01");
+  });
+  it("offers from the current bi-semana on, plus the item's own", () => {
+    expect(bissemanasParaVenda(cal, "2026-12-30").map((b) => b.codigoSige)).toEqual([2, 4]);
+    const antiga = bissemanaDoPeriodo(cal, "2025-12-29", "2026-01-11");
+    expect(antiga?.ano).toBe(2026);
+    expect(bissemanasParaVenda(cal, "2026-12-30", antiga).map((b) => b.inicio)).toEqual([
+      "2025-12-29",
+      "2026-12-28",
+      "2027-01-11",
+    ]);
+    expect(bissemanaDoPeriodo(cal, "2026-12-28", "2027-01-11")).toBeUndefined();
   });
 });
