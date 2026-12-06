@@ -28,6 +28,7 @@ import { Route as AuthenticatedStatusServicosRouteImport } from './routes/_authe
 import { Route as ApiAssistentePcpRouteImport } from './routes/api/assistente-pcp'
 import { Route as ApiNextStepsRouteImport } from './routes/api/next-steps'
 import { Route as ApiOrquestradorRouteImport } from './routes/api/orquestrador'
+import { Route as EquipeTokenRouteImport } from './routes/equipe.$token'
 import { Route as AuthenticatedGestorCustosOrcamentoRouteImport } from './routes/_authenticated/_gestor/custos-orcamento'
 import { Route as AuthenticatedGestorEquipeRouteImport } from './routes/_authenticated/_gestor/equipe'
 import { Route as AuthenticatedGestorImportarRouteImport } from './routes/_authenticated/_gestor/importar'
@@ -169,6 +170,11 @@ const ApiNextStepsRoute = ApiNextStepsRouteImport.update({
 const ApiOrquestradorRoute = ApiOrquestradorRouteImport.update({
   id: '/api/orquestrador',
   path: '/api/orquestrador',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipeTokenRoute = EquipeTokenRouteImport.update({
+  id: '/equipe/$token',
+  path: '/equipe/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedGestorCustosOrcamentoRoute =
@@ -457,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
@@ -521,6 +528,7 @@ export interface FileRoutesByTo {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
@@ -588,6 +596,7 @@ export interface FileRoutesById {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/_authenticated/_gestor/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/_authenticated/_gestor/equipe': typeof AuthenticatedGestorEquipeRoute
   '/_authenticated/_gestor/importar': typeof AuthenticatedGestorImportarRoute
@@ -654,6 +663,7 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/custos-orcamento'
     | '/equipe'
     | '/importar'
@@ -718,6 +728,7 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/custos-orcamento'
     | '/equipe'
     | '/importar'
@@ -784,6 +795,7 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/_authenticated/_gestor/custos-orcamento'
     | '/_authenticated/_gestor/equipe'
     | '/_authenticated/_gestor/importar'
@@ -839,6 +851,7 @@ export interface RootRouteChildren {
   ApiAssistentePcpRoute: typeof ApiAssistentePcpRoute
   ApiNextStepsRoute: typeof ApiNextStepsRoute
   ApiOrquestradorRoute: typeof ApiOrquestradorRoute
+  EquipeTokenRoute: typeof EquipeTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -974,6 +987,13 @@ declare module '@tanstack/react-router' {
       path: '/api/orquestrador'
       fullPath: '/api/orquestrador'
       preLoaderRoute: typeof ApiOrquestradorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipe/$token': {
+      id: '/equipe/$token'
+      path: '/equipe/$token'
+      fullPath: '/equipe/$token'
+      preLoaderRoute: typeof EquipeTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/_gestor/custos-orcamento': {
@@ -1446,6 +1466,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssistentePcpRoute: ApiAssistentePcpRoute,
   ApiNextStepsRoute: ApiNextStepsRoute,
   ApiOrquestradorRoute: ApiOrquestradorRoute,
+  EquipeTokenRoute: EquipeTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -14,6 +14,7 @@ import {
   Loader2,
   MapPin,
   Plus,
+  Send,
   Truck,
   UsersRound,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { selectClass, TOM, TOM_STATUS_PROGRAMACAO } from "@/components/app/operacao-ui";
 import { linhaDaOrdem } from "@/components/app/programacao-formulario";
 import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
+import { EnviarEquipesDialog } from "@/components/app/enviar-equipes-dialog";
 import { ArrastarProvider, useAlvoArrasto, useArrastavel } from "@/components/app/arrastar";
 import { useCurrentUser, useDataAction, useProgramacaoSemana, useSetores } from "@/hooks/use-data";
 import {
@@ -129,6 +131,7 @@ function QuadroPage() {
   const [aberto, setAberto] = useState<ServicoProgramado | null>(null);
   const [programar, setProgramar] = useState<Programar | null>(null);
   const [ultimaEquipe, setUltimaEquipe] = useState("");
+  const [enviar, setEnviar] = useState(false);
   const { salvar, dialogo } = useSalvarServicoVerificado(dados?.recursos ?? RECURSOS_VAZIOS);
   const podeGerir = canGerirOperacao(me);
   const hoje = hojeISO();
@@ -194,6 +197,15 @@ function QuadroPage() {
         description="Arraste para programar: segure o cartão (no celular, mantenha o dedo um instante) e solte no dia ou na equipe. Toque num serviço para mudar a situação."
         action={
           <div className="flex flex-wrap gap-2">
+            {podeGerir && dados && (
+              <Button
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+                onClick={() => setEnviar(true)}
+              >
+                <Send />
+                Enviar às equipes
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link
                 to="/planejamento/programacao"
@@ -429,6 +441,20 @@ function QuadroPage() {
             dias={dias}
             onProgramado={setUltimaEquipe}
             onFechar={() => setProgramar(null)}
+          />
+        )}
+        {dados && enviar && (
+          <EnviarEquipesDialog
+            servicos={dados.itens}
+            dias={dias}
+            diaInicial={
+              dias.includes(adicionarDias(hoje, 1))
+                ? adicionarDias(hoje, 1)
+                : dias.includes(hoje)
+                  ? hoje
+                  : (dias[0] ?? inicio)
+            }
+            onFechar={() => setEnviar(false)}
           />
         )}
         {dialogo}

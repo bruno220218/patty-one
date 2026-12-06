@@ -103,6 +103,7 @@ export * from "./skill-pcp";
 export * from "./planejamento-rules";
 export * from "./programacao-rules";
 export * from "./quadro-rules";
+export * from "./link-equipe";
 export * from "./cloud-setores";
 export * from "./cloud-comercial";
 export * from "./cloud-prazos";

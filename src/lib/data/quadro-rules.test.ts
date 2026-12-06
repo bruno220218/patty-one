@@ -1,5 +1,7 @@
+import { linkDoMapa, mensagemDoLink } from "./link-equipe";
 import { describe, expect, it } from "vitest";
 import {
+  gruposDoLink,
   diasDoQuadro,
   itensAProgramar,
   lerAlvo,
@@ -136,5 +138,56 @@ describe("a programar", () => {
     expect(lerAlvo("celula|2026-12-08|")).toEqual({ data: "2026-12-08", equipeId: "" });
     expect(lerAlvo("x|2026-12-08")).toBeNull();
     expect(lerAlvo("dia|ontem")).toBeNull();
+  });
+});
+
+describe("gruposDoLink", () => {
+  const s = (o: Partial<Parameters<typeof gruposDoLink>[0][number]>) => ({
+    data: "2026-12-07",
+    setor: "Externo",
+    equipeId: null,
+    equipeNome: "",
+    liderId: null,
+    liderNome: "",
+    ...o,
+  });
+  it("agrupa por equipe e por líder sem equipe, só no dia", () => {
+    const r = gruposDoLink(
+      [
+        s({ equipeId: "e1", equipeNome: "Equipe B" }),
+        s({ equipeId: "e1", equipeNome: "Equipe B", liderId: "l9" }),
+        s({ liderId: "l1", liderNome: "Ana" }),
+        s({}),
+        s({ equipeId: "e2", equipeNome: "Equipe A", data: "2026-12-08" }),
+        s({ equipeId: "e3", equipeNome: "Colagem", setor: "Colagem" }),
+      ],
+      "2026-12-07",
+    );
+    expect(r.semEquipe).toBe(1);
+    expect(r.grupos.map((g) => [g.chave, g.titulo, g.qtd])).toEqual([
+      ["equipe:e3", "Colagem", 1],
+      ["lider:l1", "Ana", 1],
+      ["equipe:e1", "Equipe B", 2],
+    ]);
+    expect(r.grupos[1]).toMatchObject({ liderId: "l1" });
+    expect(r.grupos[1]?.equipeId).toBeUndefined();
+  });
+});
+
+describe("link da equipe", () => {
+  it("monta o link do mapa pelas coordenadas, endereço ou local", () => {
+    const ponto = { codigo: "P1", nome: "X", latitude: -20.1, longitude: -40.2, endereco: "Rua A" };
+    expect(linkDoMapa({ ponto, local: "", cliente: "" })).toContain("query=-20.1,-40.2");
+    expect(
+      linkDoMapa({ ponto: { ...ponto, latitude: null }, local: "Outro", cliente: "" }),
+    ).toContain("query=Rua%20A");
+    expect(linkDoMapa({ ponto: null, local: "Av. B, 10", cliente: "" })).toContain("Av.%20B");
+    expect(linkDoMapa({ ponto: null, local: " ", cliente: "C" })).toBeNull();
+  });
+  it("escreve a mensagem do WhatsApp", () => {
+    const m = mensagemDoLink("Equipe 1", "07/12/2026", "https://x/equipe/abc", 2);
+    expect(m).toContain("Equipe 1 (2 serviços)");
+    expect(m.endsWith("https://x/equipe/abc")).toBe(true);
+    expect(mensagemDoLink("L", "d", "u", 1)).toContain("(1 serviço)");
   });
 });

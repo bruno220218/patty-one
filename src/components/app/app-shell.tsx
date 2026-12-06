@@ -547,7 +547,7 @@ function itemAtivo(pathname: string, search: Record<string, unknown>): NavItem |
   );
 }
 
-const BARE_PATHS = ["/auth", "/reset-password"];
+const BARE_PATHS = ["/auth", "/reset-password", "/equipe/"];
 const SIDEBAR_EXPANDED = 260;
 const SIDEBAR_COLLAPSED = 76;
 const COLLAPSED_KEY = "pattyone:sidebar-collapsed";

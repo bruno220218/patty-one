@@ -13,19 +13,11 @@ function base64DoArquivo(file: File): Promise<string> {
   });
 }
 
-/**
- * Sends a file from the browser straight to the company's Google Drive (Apps Script
- * web app). Returns the Drive file id and link.
- */
-export async function enviarParaDrive(
+/** Posts the file to the Apps Script web app with a signed ticket from the server. */
+export async function enviarComTicket(
   file: File,
-  entidade: AnexoEntidade,
-  entidadeId: string,
+  ticket: { url: string; payload: string; assinatura: string },
 ): Promise<{ id: string; url: string }> {
-  const mime = file.type || "application/octet-stream";
-  const ticket = await prepararUploadDrive({
-    data: { entidade, entidadeId, nome: file.name, mime },
-  });
   const base64 = await base64DoArquivo(file);
 
   let res: Response;
@@ -54,6 +46,22 @@ export async function enviarParaDrive(
     throw new Error(body?.error ? `Drive: ${body.error}` : "O Drive não aceitou o arquivo.");
   }
   return { id: body.id, url: body.url };
+}
+
+/**
+ * Sends a file from the browser straight to the company's Google Drive (Apps Script
+ * web app). Returns the Drive file id and link.
+ */
+export async function enviarParaDrive(
+  file: File,
+  entidade: AnexoEntidade,
+  entidadeId: string,
+): Promise<{ id: string; url: string }> {
+  const mime = file.type || "application/octet-stream";
+  const ticket = await prepararUploadDrive({
+    data: { entidade, entidadeId, nome: file.name, mime },
+  });
+  return enviarComTicket(file, ticket);
 }
 
 /** Sends the file to Drive and records the link as an attachment of the record. */

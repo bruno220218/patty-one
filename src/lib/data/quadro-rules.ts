@@ -174,3 +174,58 @@ export function lerAlvo(alvo: string): { data: string; equipeId: string | null }
   if (tipo === "celula") return { data, equipeId: equipeId ?? "" };
   return null;
 }
+
+export type GrupoDoLink = {
+  /** "equipe:<id>" or "lider:<id>". */
+  chave: string;
+  equipeId?: string;
+  liderId?: string;
+  titulo: string;
+  setor: string;
+  qtd: number;
+};
+
+/**
+ * Who gets a link on a day: each team with services that day, and each leader programmed
+ * without a team. Services with neither are counted apart (nobody to send them to).
+ */
+export function gruposDoLink(
+  servicos: {
+    data: string;
+    setor: string;
+    equipeId: string | null;
+    equipeNome: string;
+    liderId: string | null;
+    liderNome: string;
+  }[],
+  data: string,
+): { grupos: GrupoDoLink[]; semEquipe: number } {
+  const grupos = new Map<string, GrupoDoLink>();
+  let semEquipe = 0;
+  for (const s of servicos) {
+    if (s.data !== data) continue;
+    const chave = s.equipeId ? `equipe:${s.equipeId}` : s.liderId ? `lider:${s.liderId}` : "";
+    if (!chave) {
+      semEquipe++;
+      continue;
+    }
+    const g = grupos.get(chave);
+    if (g) {
+      g.qtd++;
+      continue;
+    }
+    grupos.set(chave, {
+      chave,
+      ...(s.equipeId ? { equipeId: s.equipeId } : { liderId: s.liderId! }),
+      titulo: s.equipeId ? s.equipeNome || "Equipe" : s.liderNome || "Líder",
+      setor: s.setor,
+      qtd: 1,
+    });
+  }
+  return {
+    grupos: [...grupos.values()].sort(
+      (a, b) => a.setor.localeCompare(b.setor) || a.titulo.localeCompare(b.titulo),
+    ),
+    semEquipe,
+  };
+}
