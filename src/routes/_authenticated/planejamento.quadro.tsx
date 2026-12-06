@@ -57,6 +57,7 @@ import {
   operacaoRepository,
   prazoDaOrdem,
   rotuloDiaQuadro,
+  rotuloVeiculo,
   STATUS_PROGRAMACAO,
   validarPeriodo,
   type Equipe,
@@ -103,11 +104,14 @@ const RECURSOS_VAZIOS: Recursos = {
 };
 
 /** The new service of an order or liberação on that day, with that team. */
-function linhaDoItem(item: Item, data: string, equipe: Equipe): LinhaProgramacao {
+function linhaDoItem(item: Item, data: string, equipe?: Equipe): LinhaProgramacao {
   const base =
     item.tipo === "ordem" ? linhaDaOrdem(item.ordem, data) : linhaDaLiberacao(item.liberacao, data);
-  return linhaComEquipe(base, equipe);
+  return equipe ? linhaComEquipe(base, equipe) : base;
 }
+
+/** "Avulsa": people and vehicle picked one by one, without a registered team. */
+const AVULSA = "avulsa";
 
 const proximaPosicao = (itens: ServicoProgramado[], data: string, setor: string) =>
   Math.max(0, ...itens.filter((s) => s.data === data && s.setor === setor).map((s) => s.posicao)) +
@@ -901,14 +905,33 @@ function ProgramarDialog({
   const { ocupado, salvar, dialogo } = useSalvarServicoVerificado(dados.recursos);
   const [chave, setChave] = useState(inicial.chave);
   const [data, setData] = useState(inicial.data);
+  const equipesAtivas = dados.recursos.equipes.filter((e) => e.ativo);
+  const daEquipe = (id: string) => {
+    const eq = equipesAtivas.find((e) => e.id === id);
+    const membros = eq?.colaboradores.map((c) => c.id) ?? [];
+    return {
+      lider: membros[0] ?? "",
+      ajudantes: membros.slice(1),
+      veiculo: eq?.veiculos[0]?.id ?? "",
+      setor: eq?.setor ?? "",
+    };
+  };
   const [equipeId, setEquipeId] = useState(inicial.equipeId);
+  const [pessoas, setPessoas] = useState(() => daEquipe(inicial.equipeId));
+  const [alterarPessoas, setAlterarPessoas] = useState(false);
+  const { data: setoresDb } = useSetores();
+  const setores = nomesDosSetores(setoresDb);
   const [horaInicio, setHoraInicio] = useState("");
   const [horaFim, setHoraFim] = useState("");
   const [variosDias, setVariosDias] = useState(false);
   const [ate, setAte] = useState("");
   const [sabado, setSabado] = useState(false);
   const [domingo, setDomingo] = useState(false);
-  const equipes = dados.recursos.equipes.filter((e) => e.ativo);
+  const equipes = equipesAtivas;
+  const avulsa = equipeId === AVULSA;
+  const colaboradores = dados.recursos.colaboradores.filter((c) => c.ativo);
+  const veiculos = dados.recursos.veiculos.filter((v) => v.ativo);
+  const nomeColab = (id: string) => colaboradores.find((c) => c.id === id)?.nome ?? "";
   const item = itens.find((i) => i.chave === chave);
   const datas = variosDias ? datasDoPeriodo(data, ate, { sabado, domingo }) : [data];
   const erroPeriodo = variosDias ? validarPeriodo(data, ate, { sabado, domingo }) : null;
@@ -916,9 +939,29 @@ function ProgramarDialog({
   const horarioInvalido =
     Boolean(horaInicio) !== Boolean(horaFim) || Boolean(horaInicio && horaFim <= horaInicio);
 
+  function escolherEquipe(id: string) {
+    setEquipeId(id);
+    if (id === AVULSA) {
+      setAlterarPessoas(true);
+      setPessoas((p) => ({ ...p, setor: p.setor || equipe?.setor || "" }));
+    } else setPessoas(daEquipe(id));
+  }
+
+  const semEquipe = !equipe && !avulsa;
+  const semSetor = !pessoas.setor;
+
   async function confirmar() {
-    if (!item || !equipe) return;
-    const linha = { ...linhaDoItem(item, data, equipe), horaInicio, horaFim };
+    if (!item || semEquipe || semSetor) return;
+    const linha: LinhaProgramacao = {
+      ...linhaDoItem(item, data),
+      equipeId: equipe?.id ?? "",
+      liderId: pessoas.lider,
+      ajudantes: pessoas.ajudantes.filter((a) => a !== pessoas.lider),
+      veiculoId: pessoas.veiculo,
+      setor: pessoas.setor,
+      horaInicio,
+      horaFim,
+    };
     const ok = await salvar(
       linhasDoPeriodo(linha, datas),
       (d) => proximaPosicao(dados.itens, d, linha.setor),
@@ -927,7 +970,7 @@ function ProgramarDialog({
         : `${item.rotulo} programada para ${dataCurtaBR(data)}.`,
     );
     if (ok) {
-      onProgramado(equipe.id);
+      if (equipe) onProgramado(equipe.id);
       onFechar();
     }
   }
@@ -994,7 +1037,7 @@ function ProgramarDialog({
             <select
               className={cn(selectClass, "mt-1")}
               value={equipeId}
-              onChange={(e) => setEquipeId(e.target.value)}
+              onChange={(e) => escolherEquipe(e.target.value)}
             >
               <option value="">Escolha a equipe…</option>
               {equipes.map((e) => (
@@ -1002,8 +1045,121 @@ function ProgramarDialog({
                   {e.nome} — {e.setor}
                 </option>
               ))}
+              <option value={AVULSA}>Avulsa (escolher as pessoas)</option>
             </select>
           </label>
+          {(equipe || avulsa) && (
+            <div className="space-y-2 rounded-lg border p-3 text-sm">
+              {!alterarPessoas ? (
+                <div className="flex items-start gap-2">
+                  <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    {[nomeColab(pessoas.lider), ...pessoas.ajudantes.map(nomeColab)]
+                      .filter(Boolean)
+                      .join(", ") || "Sem pessoas"}
+                    {pessoas.veiculo &&
+                      ` · ${rotuloVeiculo(veiculos.find((v) => v.id === pessoas.veiculo) ?? { placa: "" })}`}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 px-2 text-xs"
+                    onClick={() => setAlterarPessoas(true)}
+                  >
+                    Alterar pessoas
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <label className="block text-xs font-medium">
+                    Setor
+                    <select
+                      className={cn(selectClass, "mt-1")}
+                      value={pessoas.setor}
+                      onChange={(e) => setPessoas((p) => ({ ...p, setor: e.target.value }))}
+                    >
+                      <option value="">Escolha o setor…</option>
+                      {setores.map((st) => (
+                        <option key={st}>{st}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-medium">
+                    Líder
+                    <select
+                      className={cn(selectClass, "mt-1")}
+                      value={pessoas.lider}
+                      onChange={(e) =>
+                        setPessoas((p) => ({
+                          ...p,
+                          lider: e.target.value,
+                          ajudantes: p.ajudantes.filter((a) => a !== e.target.value),
+                        }))
+                      }
+                    >
+                      <option value="">Sem líder</option>
+                      {colaboradores.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <fieldset className="text-xs font-medium">
+                    <legend>Ajudantes</legend>
+                    <div className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
+                      {colaboradores
+                        .filter((c) => c.id !== pessoas.lider)
+                        .map((c) => (
+                          <label key={c.id} className="flex items-center gap-2 py-0.5 font-normal">
+                            <input
+                              type="checkbox"
+                              className="size-4 accent-primary"
+                              checked={pessoas.ajudantes.includes(c.id)}
+                              onChange={(e) =>
+                                setPessoas((p) => ({
+                                  ...p,
+                                  ajudantes: e.target.checked
+                                    ? [...p.ajudantes, c.id]
+                                    : p.ajudantes.filter((a) => a !== c.id),
+                                }))
+                              }
+                            />
+                            {c.nome}
+                          </label>
+                        ))}
+                      {!colaboradores.length && (
+                        <p className="font-normal text-muted-foreground">
+                          Nenhum funcionário cadastrado.
+                        </p>
+                      )}
+                    </div>
+                  </fieldset>
+                  <label className="block text-xs font-medium">
+                    Veículo
+                    <select
+                      className={cn(selectClass, "mt-1")}
+                      value={pessoas.veiculo}
+                      onChange={(e) => setPessoas((p) => ({ ...p, veiculo: e.target.value }))}
+                    >
+                      <option value="">Sem veículo</option>
+                      {veiculos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {rotuloVeiculo(v)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-xs font-normal text-muted-foreground">
+                    Funcionário novo? Cadastre em{" "}
+                    <Link to="/planejamento/catalogos" className="text-primary underline">
+                      Produtos, serviços e colaboradores
+                    </Link>
+                    .
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm font-medium">
               Início (opcional)
@@ -1100,7 +1256,9 @@ function ProgramarDialog({
             Cancelar
           </Button>
           <Button
-            disabled={!item || !equipe || horarioInvalido || Boolean(erroPeriodo) || ocupado}
+            disabled={
+              !item || semEquipe || semSetor || horarioInvalido || Boolean(erroPeriodo) || ocupado
+            }
             onClick={() => void confirmar()}
           >
             {ocupado && <Loader2 className="animate-spin" />}

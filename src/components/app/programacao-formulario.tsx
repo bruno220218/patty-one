@@ -54,7 +54,8 @@ export function linhaDaOrdem(o: OrdemResumo, data: string): LinhaProgramacao {
     ordemId: o.id,
     cadastroId: o.cadastroId ?? "",
     cliente: o.clienteNome,
-    servico: o.servicoNome,
+    // An order without a catalog service still needs a name: its description, else its number.
+    servico: (o.servicoNome || o.descricao).trim().slice(0, 200) || `OP ${o.numero}`,
     detalhamento: o.descricao,
     local: o.localInstalacao,
     pontoId: o.pontoId ?? "",
