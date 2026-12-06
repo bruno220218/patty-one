@@ -1469,6 +1469,20 @@ export const operacaoRepository = {
     };
   },
 
+  /** "Já foi feita": takes an approved liberação out of "A programar" (0063); `desfazer` brings it back. */
+  async dispensarLiberacao(id: string, desfazer = false): Promise<void> {
+    const { error } = await db.rpc("dispensar_liberacao_programacao", {
+      _liberacao: id,
+      _desfazer: desfazer,
+    });
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883") {
+        throw new Error("Rode a migração 0063 no Supabase para usar o botão Já foi feita.");
+      }
+      throw dbError(error);
+    }
+  },
+
   /** Saves the grid (in order) and deletes the removed rows. Returns how many were saved. */
   async salvarProgramacao(linhas: LinhaProgramacao[], excluir: string[]): Promise<number> {
     const { data, error } = await db.rpc("salvar_programacao_lote", {

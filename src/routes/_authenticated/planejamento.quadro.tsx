@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   CalendarDays,
   CalendarRange,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -507,7 +508,26 @@ function CartaoItem({
   hoje: string;
   onProgramar: () => void;
 }) {
+  const run = useDataAction();
+  const [dispensando, setDispensando] = useState(false);
   const prazo = prazoDaOrdem(item.prazo, hoje);
+
+  /** Out of the list right away, with "Desfazer" in the message. */
+  async function jaFoiFeita(id: string) {
+    setDispensando(true);
+    const ok = await run(() => operacaoRepository.dispensarLiberacao(id).then(() => true));
+    setDispensando(false);
+    if (ok) {
+      toast.success(`${item.rotulo} saiu da lista.`, {
+        action: {
+          label: "Desfazer",
+          onClick: () =>
+            void run(() => operacaoRepository.dispensarLiberacao(id, true), "Voltou para a lista."),
+        },
+      });
+    }
+  }
+
   const arrastar = useArrastavel(
     { tipo: "item", chave: item.chave } satisfies Arrastado,
     `${item.rotulo} · ${item.titulo}`,
@@ -529,9 +549,23 @@ function CartaoItem({
           {prazo.texto}
         </Badge>
       </div>
-      <Button size="sm" variant="outline" className="h-7 px-2" onClick={onProgramar}>
-        Programar
-      </Button>
+      <div className="flex shrink-0 flex-col gap-1">
+        <Button size="sm" variant="outline" className="h-7 px-2" onClick={onProgramar}>
+          Programar
+        </Button>
+        {item.tipo === "liberacao" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs text-muted-foreground"
+            disabled={dispensando}
+            onClick={() => void jaFoiFeita(item.liberacao.id)}
+          >
+            {dispensando ? <Loader2 className="animate-spin" /> : <CheckCheck />}
+            Já foi feita
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
