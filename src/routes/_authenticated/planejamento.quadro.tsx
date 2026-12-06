@@ -42,6 +42,7 @@ import {
   canExecutarOperacao,
   canGerirOperacao,
   dataCurtaBR,
+  datasDoPeriodo,
   diasDoQuadro,
   hojeISO,
   inicioDaSemana,
@@ -50,12 +51,14 @@ import {
   linhaComEquipe,
   linhaDaLiberacao,
   linhaDoServico,
+  linhasDoPeriodo,
   montarQuadro,
   nomesDosSetores,
   operacaoRepository,
   prazoDaOrdem,
   rotuloDiaQuadro,
   STATUS_PROGRAMACAO,
+  validarPeriodo,
   type Equipe,
   type LiberacaoAProgramar,
   type LinhaProgramacao,
@@ -886,8 +889,14 @@ function ProgramarDialog({
   const [equipeId, setEquipeId] = useState(inicial.equipeId);
   const [horaInicio, setHoraInicio] = useState("");
   const [horaFim, setHoraFim] = useState("");
+  const [variosDias, setVariosDias] = useState(false);
+  const [ate, setAte] = useState("");
+  const [sabado, setSabado] = useState(false);
+  const [domingo, setDomingo] = useState(false);
   const equipes = dados.recursos.equipes.filter((e) => e.ativo);
   const item = itens.find((i) => i.chave === chave);
+  const datas = variosDias ? datasDoPeriodo(data, ate, { sabado, domingo }) : [data];
+  const erroPeriodo = variosDias ? validarPeriodo(data, ate, { sabado, domingo }) : null;
   const equipe = equipes.find((e) => e.id === equipeId);
   const horarioInvalido =
     Boolean(horaInicio) !== Boolean(horaFim) || Boolean(horaInicio && horaFim <= horaInicio);
@@ -896,9 +905,11 @@ function ProgramarDialog({
     if (!item || !equipe) return;
     const linha = { ...linhaDoItem(item, data, equipe), horaInicio, horaFim };
     const ok = await salvar(
-      linha,
-      proximaPosicao(dados.itens, data, linha.setor),
-      `${item.rotulo} programada para ${dataCurtaBR(data)}.`,
+      linhasDoPeriodo(linha, datas),
+      (d) => proximaPosicao(dados.itens, d, linha.setor),
+      datas.length > 1
+        ? `${item.rotulo} programada em ${datas.length} dias (${dataCurtaBR(datas[0]!).slice(0, 5)} a ${dataCurtaBR(datas[datas.length - 1]!).slice(0, 5)}).`
+        : `${item.rotulo} programada para ${dataCurtaBR(data)}.`,
     );
     if (ok) {
       onProgramado(equipe.id);
@@ -1003,6 +1014,58 @@ function ProgramarDialog({
               Preencha início e fim (o fim depois do início), ou deixe os dois vazios.
             </p>
           )}
+          <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={variosDias}
+                onChange={(e) => setVariosDias(e.target.checked)}
+              />
+              Vários dias (de / até)
+            </label>
+            {variosDias && (
+              <>
+                <label className="block text-sm font-medium">
+                  Até
+                  <Input
+                    type="date"
+                    className="mt-1"
+                    min={data}
+                    value={ate}
+                    onChange={(e) => setAte(e.target.value)}
+                  />
+                </label>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={sabado}
+                      onChange={(e) => setSabado(e.target.checked)}
+                    />
+                    Incluir sábados
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={domingo}
+                      onChange={(e) => setDomingo(e.target.checked)}
+                    />
+                    Incluir domingos
+                  </label>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {erroPeriodo ??
+                    `Entra em ${datas.length} dia(s): ${datas
+                      .slice(0, 6)
+                      .map((d) => dataCurtaBR(d).slice(0, 5))
+                      .join(", ")}${datas.length > 6 ? "…" : ""}. Cada dia recebe a sua baixa.`}
+                </p>
+              </>
+            )}
+          </div>
           {!itens.length && (
             <p className="text-xs text-muted-foreground">
               Nada esperando programação. Para um serviço sem ordem nem liberação, use a{" "}
@@ -1022,7 +1085,7 @@ function ProgramarDialog({
             Cancelar
           </Button>
           <Button
-            disabled={!item || !equipe || horarioInvalido || ocupado}
+            disabled={!item || !equipe || horarioInvalido || Boolean(erroPeriodo) || ocupado}
             onClick={() => void confirmar()}
           >
             {ocupado && <Loader2 className="animate-spin" />}

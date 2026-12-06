@@ -12,15 +12,18 @@ import {
 } from "@/lib/data";
 
 type Pendente = {
-  linha: LinhaProgramacao;
-  posicao: number;
+  linhas: LinhaProgramacao[];
+  posicao: Posicao;
   sucesso: string;
   mensagens: string[];
   resolver: (ok: boolean) => void;
 };
 
+/** One position for every row, or one per row's date. */
+type Posicao = number | ((data: string) => number);
+
 /**
- * Saves one service (new, or moved with the same id) after checking whether its people or
+ * Saves one service (or the same service on several days) (new, or moved with the same id) after checking whether its people or
  * vehicle are already on another service that day: that is only a warning, confirmed in a
  * dialog (render `dialogo`). `salvar` resolves true when saved.
  */
@@ -29,32 +32,43 @@ export function useSalvarServicoVerificado(recursos: Recursos) {
   const [ocupado, setOcupado] = useState(false);
   const [pendente, setPendente] = useState<Pendente | null>(null);
 
-  async function gravar(linha: LinhaProgramacao, posicao: number, sucesso: string) {
+  async function gravar(linhas: LinhaProgramacao[], posicao: Posicao, sucesso: string) {
     setOcupado(true);
+    const pos = (l: LinhaProgramacao) => (typeof posicao === "number" ? posicao : posicao(l.data));
     const ok = await run(
-      () => operacaoRepository.reagendarServico(linha, posicao).then(() => true),
+      () => operacaoRepository.salvarServicos(linhas.map((l) => [l, pos(l)])).then(() => true),
       sucesso,
     );
     setOcupado(false);
     return Boolean(ok);
   }
 
-  async function salvar(linha: LinhaProgramacao, posicao: number, sucesso: string) {
+  async function salvar(
+    linhaOuLinhas: LinhaProgramacao | LinhaProgramacao[],
+    posicao: Posicao,
+    sucesso: string,
+  ) {
+    const linhas = (Array.isArray(linhaOuLinhas) ? linhaOuLinhas : [linhaOuLinhas]).map((l) => ({
+      ...l,
+      conflitoConfirmado: false,
+    }));
     setOcupado(true);
     let mensagens: string[];
     try {
-      const atual = alocacaoDaLinha({ ...linha, conflitoConfirmado: false });
+      const minhas = linhas.map(alocacaoDaLinha);
+      const ids = new Set(minhas.map((a) => a.id));
       const externas = await operacaoRepository.alocacoesExistentes(
-        [linha.data],
-        linha.id ? [linha.id] : [],
+        linhas.map((l) => l.data),
+        linhas.flatMap((l) => (l.id ? [l.id] : [])),
       );
-      const conflitos = detectarConflitos([atual, ...externas]).filter((c) =>
-        c.alocacoes.includes(atual.id),
+      // The same service on its own days is not a conflict.
+      const conflitos = detectarConflitos([...minhas, ...externas]).filter(
+        (c) => ids.has(c.alocacoes[0]) !== ids.has(c.alocacoes[1]),
       );
       mensagens = [
         ...new Set(
           conflitos.map((c) => {
-            const outro = externas.find((a) => a.id === c.alocacoes.find((id) => id !== atual.id));
+            const outro = externas.find((a) => a.id === c.alocacoes.find((id) => !ids.has(id)));
             if (c.recurso === "colaborador") {
               const nome = abreviarNome(
                 recursos.colaboradores.find((x) => x.id === c.recursoId)?.nome ?? "Colaborador",
@@ -71,9 +85,9 @@ export function useSalvarServicoVerificado(recursos: Recursos) {
       return false;
     }
     setOcupado(false);
-    if (!mensagens.length) return gravar({ ...linha, conflitoConfirmado: false }, posicao, sucesso);
+    if (!mensagens.length) return gravar(linhas, posicao, sucesso);
     return new Promise<boolean>((resolver) =>
-      setPendente({ linha, posicao, sucesso, mensagens, resolver }),
+      setPendente({ linhas, posicao, sucesso, mensagens, resolver }),
     );
   }
 
@@ -83,7 +97,7 @@ export function useSalvarServicoVerificado(recursos: Recursos) {
       salvando={ocupado}
       onConfirmar={() =>
         void gravar(
-          { ...pendente.linha, conflitoConfirmado: true },
+          pendente.linhas.map((l) => ({ ...l, conflitoConfirmado: true })),
           pendente.posicao,
           pendente.sucesso,
         ).then((ok) => {

@@ -1542,6 +1542,15 @@ export const operacaoRepository = {
     return txt((data as Row)["id"]);
   },
 
+  /** Saves these services, each with its own position (new ones without id, moved ones with). */
+  async salvarServicos(itens: [LinhaProgramacao, number][]): Promise<void> {
+    const { error } = await db.rpc("salvar_programacao_lote", {
+      linhas: itens.map(([l, posicao]) => linhaParaDb(l, posicao)),
+      excluir: [],
+    });
+    if (error) throw dbError(error);
+  },
+
   /** Moves one service (same id and links) to another date/team. */
   async reagendarServico(linha: LinhaProgramacao, posicao: number): Promise<void> {
     const { error } = await db.rpc("salvar_programacao_lote", {
