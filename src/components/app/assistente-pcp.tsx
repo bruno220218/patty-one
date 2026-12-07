@@ -18,6 +18,7 @@ import {
   type CargaProducao,
   type MomentoAssistente,
 } from "@/lib/ai/assistente-pcp-schema";
+import { ORQUESTRADOR_ATIVO } from "@/lib/ai/recursos";
 
 const TITULO: Record<MomentoAssistente, string> = {
   prazo: "Sugestão de prazo",
@@ -32,7 +33,14 @@ const TITULO: Record<MomentoAssistente, string> = {
  * workload and the AI's suggestions. It never saves anything: "Usar esta data" and "Aplicar"
  * only fill the form. Each person can turn off the automatic opening; the button stays.
  */
-export function AssistentePcp({
+type AssistentePcpProps = Parameters<typeof AssistentePcpAtivo>[0];
+
+/** Hidden while the Orquestrador and its helpers are off (lib/ai/recursos). */
+export function AssistentePcp(props: AssistentePcpProps) {
+  return ORQUESTRADOR_ATIVO ? <AssistentePcpAtivo {...props} /> : null;
+}
+
+function AssistentePcpAtivo({
   pedido: alvo,
   versao,
   onUsarData,

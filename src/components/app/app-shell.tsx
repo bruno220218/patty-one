@@ -65,6 +65,7 @@ import { EmptyState } from "./empty-state";
 import { ThemeToggle } from "./theme-toggle";
 import { FontSizeToggle } from "./font-size-toggle";
 import { NotificationBell } from "./notification-bell";
+import { ORQUESTRADOR_ATIVO } from "@/lib/ai/recursos";
 
 /** Served from public/ so it works on any host. */
 const LOGO_URL = "/patty-logo.png";
@@ -142,7 +143,17 @@ const SETORES: Setor[] = [
       {
         itens: [
           { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, to: "/dashboard" },
-          { id: "orquestrador", label: "Orquestrador", icon: Bot, to: "/orquestrador" },
+          // Off "até segunda ordem" (lib/ai/recursos): the page still exists.
+          ...(ORQUESTRADOR_ATIVO
+            ? [
+                {
+                  id: "orquestrador",
+                  label: "Orquestrador",
+                  icon: Bot,
+                  to: "/orquestrador" as const,
+                },
+              ]
+            : []),
         ],
       },
     ],

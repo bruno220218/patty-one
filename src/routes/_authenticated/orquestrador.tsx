@@ -13,6 +13,7 @@ import {
 } from "@/lib/ai/orquestrador-client";
 import type { ConsultaSetor, SituacaoSetor } from "@/lib/ai/orquestrador-schema";
 import { cn } from "@/lib/utils";
+import { MENSAGEM_DESATIVADO, ORQUESTRADOR_ATIVO } from "@/lib/ai/recursos";
 
 /**
  * Orquestrador: ask about the operation in plain words; a central agent consults the sector
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/orquestrador")({
   head: () => ({
     meta: [{ title: "Orquestrador — Patty One" }, { name: "robots", content: "noindex" }],
   }),
-  component: OrquestradorPage,
+  component: () => (ORQUESTRADOR_ATIVO ? <OrquestradorPage /> : <OrquestradorDesativado />),
 });
 
 type Mensagem =
@@ -54,6 +55,16 @@ const ROTULO: Record<SituacaoSetor, string> = {
   sem_acesso: "sem acesso",
   erro: "não respondeu",
 };
+
+/** Shown at /orquestrador while it is off, so old links still land somewhere. */
+function OrquestradorDesativado() {
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Orquestrador" />
+      <p className="text-sm text-muted-foreground">{MENSAGEM_DESATIVADO}</p>
+    </div>
+  );
+}
 
 function OrquestradorPage() {
   const { data: me } = useCurrentUser();

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ORQUESTRADOR_ATIVO } from "@/lib/ai/recursos";
 import { Copy, Download, FileJson, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,12 @@ import { hojeISO, operacaoRepository, proximoDiaUtil, type EntradaSkillPcp } fro
  * "Dados para a skill PCP": builds the day's JSON (open orders, today's time records, team)
  * to paste or attach in Claude with the PCP skill.
  */
+/** Hidden while the Orquestrador and its helpers are off (lib/ai/recursos). */
 export function SkillPcpButton() {
+  return ORQUESTRADOR_ATIVO ? <SkillPcpButtonAtivo /> : null;
+}
+
+function SkillPcpButtonAtivo() {
   const [aberto, setAberto] = useState(false);
   const [referencia, setReferencia] = useState(() => hojeISO());
   const [programacao, setProgramacao] = useState(() => proximoDiaUtil(hojeISO()));

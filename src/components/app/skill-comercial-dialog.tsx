@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ORQUESTRADOR_ATIVO } from "@/lib/ai/recursos";
 import { Copy, Download, FileJson, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,12 @@ import type { EntradaSkillComercial } from "@/lib/data/skill-comercial";
  * "Dados para a skill Comercial": the seller's day as JSON (renewals, proposals waiting, pedidos
  * to release, visits and after-sales) to paste or attach in Claude with the Comercial skill.
  */
+/** Hidden while the Orquestrador and its helpers are off (lib/ai/recursos). */
 export function SkillComercialButton() {
+  return ORQUESTRADOR_ATIVO ? <SkillComercialButtonAtivo /> : null;
+}
+
+function SkillComercialButtonAtivo() {
   const { data: me } = useCurrentUser();
   const [aberto, setAberto] = useState(false);
   const [vendedor, setVendedor] = useState("");
