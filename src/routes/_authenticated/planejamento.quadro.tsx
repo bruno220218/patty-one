@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  CalendarDays,
-  CalendarRange,
   CheckCheck,
   ChevronDown,
   ChevronLeft,
@@ -12,10 +10,13 @@ import {
   Columns3,
   GripVertical,
   LayoutGrid,
+  ListChecks,
   Loader2,
   MapPin,
+  Pencil,
   Plus,
   Send,
+  Trash2,
   TriangleAlert,
   Truck,
   UsersRound,
@@ -36,9 +37,12 @@ import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/app/empty-state";
 import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { selectClass, TOM, TOM_STATUS_PROGRAMACAO } from "@/components/app/operacao-ui";
-import { linhaDaOrdem } from "@/components/app/programacao-formulario";
 import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
 import { EnviarEquipesDialog } from "@/components/app/enviar-equipes-dialog";
+import { ResumoDia } from "@/components/app/programacao-paineis";
+import { ServicoDialog as ServicoFormulario } from "@/components/app/servico-dialog";
+import { AssistentePcp } from "@/components/app/assistente-pcp";
+import { assinatura } from "@/lib/ai/assistente-pcp-client";
 import { ArrastarProvider, useAlvoArrasto, useArrastavel } from "@/components/app/arrastar";
 import { useCurrentUser, useDataAction, useProgramacaoSemana, useSetores } from "@/hooks/use-data";
 import {
@@ -55,7 +59,9 @@ import {
   lerAlvo,
   linhaComEquipe,
   linhaDaLiberacao,
+  linhaDaOrdem,
   linhaDoServico,
+  linhaVazia,
   linhasDoPeriodo,
   montarQuadro,
   nomesDosSetores,
@@ -77,7 +83,7 @@ import {
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
-type Modo = "equipes" | "pipeline";
+type Modo = "equipes" | "pipeline" | "resumo";
 type Busca = { data: string; setor: string; modo: Modo };
 
 export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
@@ -87,10 +93,13 @@ export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
         ? s["data"]
         : hojeISO(),
     setor: typeof s["setor"] === "string" ? s["setor"] : "",
-    modo: s["modo"] === "pipeline" ? "pipeline" : "equipes",
+    modo: s["modo"] === "pipeline" || s["modo"] === "resumo" ? s["modo"] : "equipes",
   }),
   head: () => ({
-    meta: [{ title: "Quadro da semana — Patty One" }, { name: "robots", content: "noindex" }],
+    meta: [
+      { title: "Programação de serviços — Patty One" },
+      { name: "robots", content: "noindex" },
+    ],
   }),
   component: QuadroPage,
 });
@@ -136,12 +145,17 @@ function QuadroPage() {
   const [programar, setProgramar] = useState<Programar | null>(null);
   const [ultimaEquipe, setUltimaEquipe] = useState("");
   const [enviar, setEnviar] = useState(false);
+  /** Full service form: a new service or "Editar" from the service dialog. */
+  const [editar, setEditar] = useState<LinhaProgramacao | null>(null);
   const { salvar, dialogo } = useSalvarServicoVerificado(dados?.recursos ?? RECURSOS_VAZIOS);
   const podeGerir = canGerirOperacao(me);
   const hoje = hojeISO();
   const irPara = (data: string) => void navegar({ search: (a) => ({ ...a, data }) });
 
   const dias = useMemo(() => diasDoQuadro(inicio, dados?.itens), [inicio, dados]);
+  const diaPadrao = search.modo === "resumo" ? search.data : dias.includes(hoje) ? hoje : inicio;
+  const verResumo = (d: string) =>
+    void navegar({ search: (a) => ({ ...a, modo: "resumo" as const, data: d }) });
   const linhas = useMemo(
     () => (dados ? montarQuadro(dados.itens, dados.recursos.equipes, dias, search.setor) : []),
     [dados, dias, search.setor],
@@ -153,7 +167,8 @@ function QuadroPage() {
   const servicoAberto =
     aberto &&
     (dados?.itens.find((s) => s.id === aberto.id) ??
-      dados?.semBaixa.find((s) => s.id === aberto.id));
+      dados?.semBaixa.find((s) => s.id === aberto.id) ??
+      dados?.pendencias.find((s) => s.id === aberto.id));
   const avisos = useMemo(
     () =>
       dados
@@ -161,6 +176,7 @@ function QuadroPage() {
             {
               itens: dados.itens,
               semBaixa: dados.semBaixa,
+              pendencias: dados.pendencias,
               aProgramar: itens,
               prazos: dados.prazos,
             },
@@ -215,8 +231,8 @@ function QuadroPage() {
   return (
     <>
       <PageHeader
-        title="Quadro da semana"
-        description="Arraste para programar: segure o cartão (no celular, mantenha o dedo um instante) e solte no dia ou na equipe. Toque num serviço para mudar a situação."
+        title="Programação de serviços"
+        description="Arraste para programar: segure o cartão (no celular, mantenha o dedo um instante) e solte no dia ou na equipe. Toque num serviço para mudar a situação, editar ou reagendar."
         action={
           <div className="flex flex-wrap gap-2">
             {podeGerir && dados && (
@@ -228,21 +244,12 @@ function QuadroPage() {
                 Enviar às equipes
               </Button>
             )}
-            <Button variant="outline" asChild>
-              <Link
-                to="/planejamento/programacao"
-                search={{ data: search.data, aba: "lancamento" }}
-              >
-                <CalendarRange />
-                Programação do dia
-              </Link>
-            </Button>
-            <Button variant="outline" asChild>
-              <Link to="/planejamento" search={{ visao: "semanal", data: search.data }}>
-                <CalendarDays />
-                Cronograma
-              </Link>
-            </Button>
+            {podeGerir && dados && (
+              <Button variant="outline" onClick={() => setEditar(linhaVazia(diaPadrao))}>
+                <Plus />
+                Novo serviço
+              </Button>
+            )}
           </div>
         }
       />
@@ -278,6 +285,7 @@ function QuadroPage() {
                 [
                   ["equipes", "Por equipe", LayoutGrid],
                   ["pipeline", "Pipeline", Columns3],
+                  ["resumo", "Resumo do dia", ListChecks],
                 ] as const
               ).map(([modo, label, Icone]) => (
                 <button
@@ -346,6 +354,7 @@ function QuadroPage() {
                 itens={itens}
                 podeGerir={podeGerir}
                 onAbrir={setAberto}
+                onDia={verResumo}
                 onProgramar={(item) =>
                   setProgramar({
                     chave: item.chave,
@@ -353,6 +362,16 @@ function QuadroPage() {
                     equipeId: ultimaEquipe,
                   })
                 }
+              />
+            ) : search.modo === "resumo" ? (
+              <ResumoDaSemana
+                dias={dias}
+                dia={dias.includes(search.data) ? search.data : (dias[0] ?? inicio)}
+                hoje={hoje}
+                itens={dados.itens.filter((s) => !search.setor || s.setor === search.setor)}
+                podeMudarStatus={canExecutarOperacao(me)}
+                assistente={podeGerir}
+                onDia={verResumo}
               />
             ) : (
               <div className="space-y-5">
@@ -391,13 +410,14 @@ function QuadroPage() {
                                 d === hoje && "bg-primary/10 text-primary",
                               )}
                             >
-                              <Link
-                                to="/planejamento/programacao"
-                                search={{ data: d, aba: "lancamento" }}
-                                className="hover:underline"
+                              <button
+                                type="button"
+                                title="Ver o resumo do dia"
+                                onClick={() => verResumo(d)}
+                                className="capitalize hover:underline"
                               >
                                 {rotuloDiaQuadro(d)}
-                              </Link>
+                              </button>
                             </th>
                           ))}
                         </tr>
@@ -466,6 +486,10 @@ function QuadroPage() {
             dados={dados}
             podeMover={podeGerir}
             podeMudarStatus={canExecutarOperacao(me)}
+            onEditar={() => {
+              setEditar(linhaDoServico(servicoAberto));
+              setAberto(null);
+            }}
             onFechar={() => setAberto(null)}
           />
         )}
@@ -476,7 +500,19 @@ function QuadroPage() {
             itens={itens}
             dias={dias}
             onProgramado={setUltimaEquipe}
+            onNovo={(d) => {
+              setProgramar(null);
+              setEditar(linhaVazia(d));
+            }}
             onFechar={() => setProgramar(null)}
+          />
+        )}
+        {dados && editar && (
+          <ServicoFormulario
+            key={editar.id || `novo-${editar.data}`}
+            dados={dados}
+            inicial={editar}
+            onFechar={() => setEditar(null)}
           />
         )}
         {dados && enviar && (
@@ -645,6 +681,61 @@ function CartaoItem({
   );
 }
 
+/** "Resumo do dia": one day of the week, by team, with the WhatsApp message for anyone. */
+function ResumoDaSemana({
+  dias,
+  dia,
+  hoje,
+  itens,
+  podeMudarStatus,
+  assistente,
+  onDia,
+}: {
+  dias: string[];
+  dia: string;
+  hoje: string;
+  itens: ServicoProgramado[];
+  podeMudarStatus: boolean;
+  assistente: boolean;
+  onDia: (d: string) => void;
+}) {
+  const doDia = useMemo(() => itens.filter((s) => s.data === dia), [itens, dia]);
+  return (
+    <div className="space-y-4">
+      <div data-rolagem-x className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        {dias.map((d) => {
+          const qtd = itens.filter((s) => s.data === d).length;
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={d === dia}
+              onClick={() => onDia(d)}
+              className={cn(
+                "flex shrink-0 flex-col items-center rounded-lg border px-3 py-1.5 text-xs capitalize transition",
+                d === dia
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "bg-card text-muted-foreground hover:text-foreground",
+                d === hoje && d !== dia && "border-primary/50 text-primary",
+              )}
+            >
+              <span className="font-medium">{d === hoje ? "Hoje" : rotuloDiaQuadro(d)}</span>
+              <span>{qtd === 1 ? "1 serviço" : `${qtd} serviços`}</span>
+            </button>
+          );
+        })}
+      </div>
+      {assistente && (
+        <AssistentePcp
+          pedido={{ momento: "programacao", data: dia }}
+          versao={assinatura(doDia.map((i) => `${i.id}:${i.status}`).join(","))}
+        />
+      )}
+      <ResumoDia itens={doDia} data={dia} podeMudarStatus={podeMudarStatus} />
+    </div>
+  );
+}
+
 const MAX_NO_AVISO = 8;
 
 /** Late, unfinished and at-risk work at the top of the board; tap an entry to act on it. */
@@ -800,6 +891,7 @@ function Pipeline({
   podeGerir,
   onAbrir,
   onProgramar,
+  onDia,
 }: {
   dados: ProgramacaoSemana;
   dias: string[];
@@ -809,6 +901,7 @@ function Pipeline({
   podeGerir: boolean;
   onAbrir: (s: ServicoProgramado) => void;
   onProgramar: (item: Item) => void;
+  onDia: (d: string) => void;
 }) {
   const porDia = (d: string) =>
     dados.itens
@@ -864,13 +957,14 @@ function Pipeline({
                 d === hoje && "text-primary",
               )}
             >
-              <Link
-                to="/planejamento/programacao"
-                search={{ data: d, aba: "lancamento" }}
-                className="hover:underline"
+              <button
+                type="button"
+                title="Ver o resumo do dia"
+                onClick={() => onDia(d)}
+                className="capitalize hover:underline"
               >
                 {d === hoje ? "Hoje" : d === adicionarDias(hoje, 1) ? "Amanhã" : rotuloDiaQuadro(d)}
-              </Link>
+              </button>
               <Badge variant="secondary">{servicos.length}</Badge>
             </h3>
             <div className="min-h-24 max-h-[70vh] flex-1 space-y-1.5 overflow-y-auto p-2">
@@ -899,27 +993,46 @@ function ServicoDialog({
   dados,
   podeMover,
   podeMudarStatus,
+  onEditar,
   onFechar,
 }: {
   servico: ServicoProgramado;
   dados: ProgramacaoSemana;
   podeMover: boolean;
   podeMudarStatus: boolean;
+  onEditar: () => void;
   onFechar: () => void;
 }) {
   const run = useDataAction();
   const { ocupado, salvar, dialogo } = useSalvarServicoVerificado(dados.recursos);
-  const [data, setData] = useState(s.data);
+  // Not done / waiting for a team: it needs a new date, so it suggests tomorrow and goes back to Programado.
+  const pendente = s.status === "Não realizado" || s.status === "Aguardando equipe";
+  const amanha = adicionarDias(hojeISO(), 1);
+  const [data, setData] = useState(pendente && s.data < amanha ? amanha : s.data);
+  const [excluindo, setExcluindo] = useState(false);
   const [equipe, setEquipe] = useState(s.equipeId ?? "");
   const [mudando, setMudando] = useState(false);
   const equipes = dados.recursos.equipes.filter((e) => e.ativo || e.id === s.equipeId);
   const mudou = data !== s.data || equipe !== (s.equipeId ?? "");
 
   async function mover() {
-    const base = { ...linhaDoServico(s), data };
+    const base = {
+      ...linhaDoServico(s),
+      data,
+      ...(pendente ? { status: "Programado" as const } : {}),
+    };
     const eq = equipes.find((e) => e.id === equipe);
     const linha = eq && eq.id !== s.equipeId ? linhaComEquipe(base, eq) : base;
-    if (await salvar(linha, s.posicao, `Movido para ${dataCurtaBR(data)}.`)) onFechar();
+    const msg = `${pendente ? "Reagendado" : "Movido"} para ${dataCurtaBR(data)}.`;
+    if (await salvar(linha, s.posicao, msg)) onFechar();
+  }
+
+  async function excluir() {
+    const ok = await run(
+      () => operacaoRepository.salvarProgramacao([], [s.id]),
+      "Serviço excluído.",
+    );
+    if (ok !== undefined) onFechar();
   }
 
   async function mudarStatus(status: (typeof STATUS_PROGRAMACAO)[number]) {
@@ -999,7 +1112,9 @@ function ServicoDialog({
 
         {podeMover && (
           <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-            <p className="text-sm font-medium sm:col-span-2">Mover</p>
+            <p className="text-sm font-medium sm:col-span-2">
+              {pendente ? "Reagendar (volta para Programado)" : "Mover"}
+            </p>
             <label className="text-xs font-medium">
               Dia
               <Input
@@ -1027,19 +1142,47 @@ function ServicoDialog({
           </div>
         )}
 
-        <DialogFooter className="gap-2 sm:justify-between">
-          <Button variant="ghost" asChild>
-            <Link to="/planejamento/programacao" search={{ data: s.data, aba: "lancamento" }}>
-              Abrir o dia
-            </Link>
-          </Button>
-          {podeMover && (
-            <Button disabled={!mudou || ocupado} onClick={() => void mover()}>
-              {ocupado && <Loader2 className="animate-spin" />}
-              Mover
-            </Button>
-          )}
-        </DialogFooter>
+        {excluindo ? (
+          <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <p>
+              Excluir este serviço de {dataCurtaBR(s.data)}? Os links de imagens dele também saem.
+              Os outros dias do mesmo serviço continuam.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setExcluindo(false)}>
+                Voltar
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => void excluir()}>
+                Excluir
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <DialogFooter className="flex-row flex-wrap gap-2 sm:justify-between">
+            {podeMover && (
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={onEditar}>
+                  <Pencil />
+                  Editar
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="text-destructive"
+                  aria-label="Excluir serviço"
+                  onClick={() => setExcluindo(true)}
+                >
+                  <Trash2 />
+                </Button>
+              </div>
+            )}
+            {podeMover && (
+              <Button className="ml-auto" disabled={!mudou || ocupado} onClick={() => void mover()}>
+                {ocupado && <Loader2 className="animate-spin" />}
+                {pendente ? "Reagendar" : "Mover"}
+              </Button>
+            )}
+          </DialogFooter>
+        )}
         {dialogo}
       </DialogContent>
     </Dialog>
@@ -1052,6 +1195,7 @@ function ProgramarDialog({
   itens,
   dias,
   onProgramado,
+  onNovo,
   onFechar,
 }: {
   inicial: Programar;
@@ -1059,6 +1203,8 @@ function ProgramarDialog({
   itens: Item[];
   dias: string[];
   onProgramado: (equipeId: string) => void;
+  /** Opens the full form for a service without order or liberação on that day. */
+  onNovo: (data: string) => void;
   onFechar: () => void;
 }) {
   const { ocupado, salvar, dialogo } = useSalvarServicoVerificado(dados.recursos);
@@ -1398,19 +1544,26 @@ function ProgramarDialog({
           </div>
           {!itens.length && (
             <p className="text-xs text-muted-foreground">
-              Nada esperando programação. Para um serviço sem ordem nem liberação, use a{" "}
-              <Link
-                to="/planejamento/programacao"
-                search={{ data, aba: "lancamento" }}
-                className="text-primary underline"
-              >
-                programação do dia
-              </Link>
+              Nada esperando programação. Para um serviço sem ordem nem liberação, use{" "}
+              <button type="button" onClick={() => onNovo(data)} className="text-primary underline">
+                Novo serviço
+              </button>
               .
             </p>
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap gap-2">
+          {itens.length > 0 && (
+            <Button
+              variant="ghost"
+              className="mr-auto"
+              disabled={ocupado}
+              onClick={() => onNovo(data)}
+            >
+              <Plus />
+              Serviço avulso
+            </Button>
+          )}
           <Button variant="outline" disabled={ocupado} onClick={onFechar}>
             Cancelar
           </Button>

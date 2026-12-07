@@ -108,7 +108,7 @@ export function ServicoDialog({
   inicial,
   onFechar,
 }: {
-  dados: ProgramacaoDia;
+  dados: Pick<ProgramacaoDia, "recursos" | "ordensAbertas">;
   inicial: LinhaProgramacao;
   onFechar: () => void;
 }) {

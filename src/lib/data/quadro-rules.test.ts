@@ -222,6 +222,7 @@ describe("avisosDaProgramacao", () => {
           s("e", { data: "2026-12-08" }),
         ],
         semBaixa: [s("x", { data: "2026-12-04" }), s("w", { data: "2026-12-01" })],
+        pendencias: [s("p", { data: "2026-12-02", status: "Não realizado" })],
         aProgramar: [
           { prazo: "2026-12-05" },
           { prazo: "2026-12-09" },
@@ -234,17 +235,21 @@ describe("avisosDaProgramacao", () => {
     );
     expect(r.map((a) => [a.id, a.servicos.map((x) => x.id), a.itens.length])).toEqual([
       ["sem_baixa", ["w", "x"], 0],
+      ["pendentes", ["p"], 0],
       ["depois_do_prazo", ["a"], 0],
       ["vencido_sem_data", [], 1],
       ["vencendo_sem_data", [], 1],
       ["sem_equipe", ["b"], 0],
     ]);
     expect(r[0]?.titulo).toBe("2 serviços sem baixa");
-    expect(r[2]?.titulo).toBe("1 pedido com prazo vencido e sem data");
+    expect(r[3]?.titulo).toBe("1 pedido com prazo vencido e sem data");
   });
   it("sem nada a avisar, lista vazia", () => {
     expect(
-      avisosDaProgramacao({ itens: [s("a")], semBaixa: [], aProgramar: [], prazos: {} }, hoje),
+      avisosDaProgramacao(
+        { itens: [s("a")], semBaixa: [], pendencias: [], aProgramar: [], prazos: {} },
+        hoje,
+      ),
     ).toEqual([]);
   });
 });

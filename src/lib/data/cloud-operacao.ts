@@ -345,6 +345,10 @@ export interface ProgramacaoSemana {
   liberacoesAProgramar: LiberacaoAProgramar[];
   /** Past services still Programado/Em andamento (any day). */
   semBaixa: ServicoProgramado[];
+  /** "Não realizado" / "Aguardando equipe" services (any day): they need a new date. */
+  pendencias: ServicoProgramado[];
+  /** Open orders a service can be linked to (full service form). */
+  ordensAbertas: { id: string; numero: number; descricao: string }[];
   /** Service id → client deadline (order's data prevista or liberação's data de entrega). */
   prazos: Record<string, string>;
   recursos: Recursos;
@@ -1458,58 +1462,71 @@ export const operacaoRepository = {
   async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
     const recursos = await carregarRecursos();
     const hoje = hojeISO();
-    const [itens, abertas, comServico, comAgenda, liberacoes, semBaixa] = await Promise.all([
-      carregarServicos(
-        db
-          .from("programacao_servicos")
-          .select(SERVICO_COLUNAS)
-          .gte("data", inicio)
-          .lte("data", fim)
-          .order("data")
-          .order("posicao")
-          .limit(3000),
-        recursos,
-        false,
-      ),
-      carregarOrdens(
-        db
-          .from("ordens_producao")
-          .select(ORDEM_COLUNAS)
-          .not("status", "in", ORDENS_FORA_DO_PLANEJAMENTO)
-          .order("numero", { ascending: false })
-          .limit(300),
-        recursos,
-      ),
-      rows(
-        db
-          .from("programacao_servicos")
-          .select("ordem_id")
-          .gte("data", hoje)
-          .not("ordem_id", "is", null),
-      ),
-      rows(
-        db
-          .from("planejamento_agendamentos")
-          .select("ordem_id")
-          .gte("data_fim", hoje)
-          .not("ordem_id", "is", null),
-      ),
-      liberacoesAProgramar(),
-      carregarServicos(
-        db
-          .from("programacao_servicos")
-          .select(SERVICO_COLUNAS)
-          .lt("data", hoje)
-          .in("status", ["Programado", "Em andamento"])
-          .order("data")
-          .limit(500),
-        recursos,
-        false,
-      ),
-    ]);
+    const [itens, abertas, comServico, comAgenda, liberacoes, semBaixa, pendencias] =
+      await Promise.all([
+        carregarServicos(
+          db
+            .from("programacao_servicos")
+            .select(SERVICO_COLUNAS)
+            .gte("data", inicio)
+            .lte("data", fim)
+            .order("data")
+            .order("posicao")
+            .limit(3000),
+          recursos,
+          false,
+        ),
+        carregarOrdens(
+          db
+            .from("ordens_producao")
+            .select(ORDEM_COLUNAS)
+            .not("status", "in", ORDENS_FORA_DO_PLANEJAMENTO)
+            .order("numero", { ascending: false })
+            .limit(300),
+          recursos,
+        ),
+        rows(
+          db
+            .from("programacao_servicos")
+            .select("ordem_id")
+            .gte("data", hoje)
+            .not("ordem_id", "is", null),
+        ),
+        rows(
+          db
+            .from("planejamento_agendamentos")
+            .select("ordem_id")
+            .gte("data_fim", hoje)
+            .not("ordem_id", "is", null),
+        ),
+        liberacoesAProgramar(),
+        carregarServicos(
+          db
+            .from("programacao_servicos")
+            .select(SERVICO_COLUNAS)
+            .lt("data", hoje)
+            .in("status", ["Programado", "Em andamento"])
+            .order("data")
+            .limit(500),
+          recursos,
+          false,
+        ),
+        carregarServicos(
+          db
+            .from("programacao_servicos")
+            .select(SERVICO_COLUNAS)
+            .in("status", ["Não realizado", "Aguardando equipe"])
+            .order("data")
+            .limit(500),
+          recursos,
+          false,
+        ),
+      ]);
     return {
       itens,
       semBaixa,
+      pendencias,
+      ordensAbertas: abertas.map((o) => ({ id: o.id, numero: o.numero, descricao: o.descricao })),
       prazos: await prazosDosServicos(itens, inicio, fim),
       liberacoesAProgramar: liberacoes,
       ordensAProgramar: ordensSemProgramacao(

@@ -458,6 +458,35 @@ export function linhaComEquipe(
   };
 }
 
+/** New service already filled from a production order. */
+export function linhaDaOrdem(
+  o: {
+    id: string;
+    numero: number;
+    descricao: string;
+    cadastroId?: string | null;
+    clienteNome: string;
+    servicoNome: string;
+    localInstalacao: string;
+    pontoId?: string | null;
+    veiculoId?: string | null;
+  },
+  data: string,
+): LinhaProgramacao {
+  return {
+    ...linhaVazia(data),
+    ordemId: o.id,
+    cadastroId: o.cadastroId ?? "",
+    cliente: o.clienteNome,
+    // An order without a catalog service still needs a name: its description, else its number.
+    servico: (o.servicoNome || o.descricao).trim().slice(0, 200) || `OP ${o.numero}`,
+    detalhamento: o.descricao,
+    local: o.localInstalacao,
+    pontoId: o.pontoId ?? "",
+    veiculoId: o.veiculoId ?? "",
+  };
+}
+
 /** New service from an approved liberação without orders (old ones, approved with a Projeto). */
 export function linhaDaLiberacao(
   l: {
