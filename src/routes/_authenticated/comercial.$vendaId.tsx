@@ -238,11 +238,11 @@ function Editor({
 
   async function excluir() {
     if (!doc) return;
-    const ok = await run(
-      () => comercialRepository.remove(doc.id).then(() => true),
-      `${nome} excluíd${a}`,
-    );
-    if (ok) navigate({ to: "/comercial", search: { tipo, busca: "", status: "", pagina: 1 } });
+    // Leave the page before `run` refetches: the deleted document would flash "não encontrado".
+    await run(async () => {
+      await comercialRepository.remove(doc.id);
+      await navigate({ to: "/comercial", search: { tipo, busca: "", status: "", pagina: 1 } });
+    }, `${nome} excluíd${a}`);
   }
 
   async function baixarPdf() {
