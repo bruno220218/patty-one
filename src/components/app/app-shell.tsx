@@ -597,7 +597,7 @@ function useCollapsed() {
   return { collapsed, toggle };
 }
 
-/** Menu groups the person closed (by title), remembered per browser. */
+/** Menu groups and subcategories the person closed ("SETOR" or "SETOR › Sub"), remembered per browser. */
 function useGruposFechados() {
   const [fechados, setFechados] = useState<string[]>([]);
   useEffect(() => {
@@ -779,7 +779,7 @@ function SidebarBody({
   /** Menu item of the current page. */
   ativoId: string | undefined;
   onSignOut: () => void;
-  /** Titles of the groups whose items are hidden. */
+  /** Groups ("SETOR") and subcategories ("SETOR › Sub") whose items are hidden. */
   fechados: string[];
   onAlternarGrupo: (titulo: string) => void;
 }) {
@@ -849,24 +849,52 @@ function SidebarBody({
                 </button>
               )}
               <div id={listaId} hidden={fechado} className="space-y-2">
-                {subs.map((sub, n) => (
-                  <div key={sub.titulo ?? `soltos-${n}`} className="space-y-0.5">
-                    {sub.titulo && !collapsed && (
-                      <div className="px-3 pt-1 text-xs font-medium text-sidebar-foreground/70">
-                        {sub.titulo}
+                {subs.map((sub, n) => {
+                  // Subcategory key in the same remembered list: "SETOR › Sub".
+                  const chaveSub = sub.titulo ? `${setor.titulo} › ${sub.titulo}` : null;
+                  const subFechado = !collapsed && chaveSub !== null && fechados.includes(chaveSub);
+                  const subId = `${listaId}-sub-${n}`;
+                  const subTemAtivo = sub.itens.some((it) => chaveItem(it) === ativoId);
+                  return (
+                    <div key={sub.titulo ?? `soltos-${n}`} className="space-y-0.5">
+                      {chaveSub && !collapsed && (
+                        <button
+                          type="button"
+                          onClick={() => onAlternarGrupo(chaveSub)}
+                          aria-expanded={!subFechado}
+                          aria-controls={subId}
+                          title={subFechado ? `Mostrar ${sub.titulo}` : `Esconder ${sub.titulo}`}
+                          className="group flex w-full items-center gap-1.5 rounded-md px-3 pt-1 text-left text-xs font-medium text-sidebar-foreground/70 transition-colors hover:text-sidebar-primary"
+                        >
+                          <span className="flex-1">{sub.titulo}</span>
+                          {subFechado && subTemAtivo && (
+                            <span
+                              className="h-1.5 w-1.5 rounded-full bg-sidebar-primary"
+                              aria-label="a página aberta está nesta subcategoria"
+                            />
+                          )}
+                          <ChevronDown
+                            className={cn(
+                              "h-3 w-3 opacity-50 transition-transform duration-200 group-hover:opacity-100",
+                              subFechado && "-rotate-90",
+                            )}
+                          />
+                        </button>
+                      )}
+                      <div id={subId} hidden={subFechado} className="space-y-0.5">
+                        {sub.itens.map((it) => (
+                          <NavLink
+                            key={it.id}
+                            item={it}
+                            active={chaveItem(it) === ativoId}
+                            collapsed={collapsed}
+                            recuo={Boolean(sub.titulo)}
+                          />
+                        ))}
                       </div>
-                    )}
-                    {sub.itens.map((it) => (
-                      <NavLink
-                        key={it.id}
-                        item={it}
-                        active={chaveItem(it) === ativoId}
-                        collapsed={collapsed}
-                        recuo={Boolean(sub.titulo)}
-                      />
-                    ))}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
