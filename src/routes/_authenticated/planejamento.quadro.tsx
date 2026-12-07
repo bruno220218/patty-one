@@ -706,6 +706,7 @@ function CartaoServico({
       <span className="block truncate text-muted-foreground">
         {s.cliente ? s.servico : s.status}
         {s.ordemNumero ? ` · OP ${s.ordemNumero}` : ""}
+        {s.liberacaoNumero ? ` · Lib. ${s.liberacaoNumero}` : ""}
       </span>
       {mostrarEquipe && (
         <span className="mt-0.5 block truncate text-[11px] font-medium text-foreground/70">
@@ -1191,6 +1192,7 @@ function ServicoDialog({
           <DialogDescription>
             {s.setor} · {rotuloDiaQuadro(s.data)}
             {s.ordemNumero ? ` · OP ${s.ordemNumero}` : ""}
+            {s.liberacaoNumero ? ` · Liberação nº ${s.liberacaoNumero}` : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5 text-sm">

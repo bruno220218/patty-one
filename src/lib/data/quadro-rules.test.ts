@@ -286,6 +286,14 @@ describe("filtros da Programação", () => {
   });
   const ids = (l: { id: string }[]) => l.map((s) => s.id).join(",");
 
+  it("acha o serviço pelo número da liberação", () => {
+    const comLib = [...servicos, srv("d", "Externa", "Programado", { liberacaoNumero: 19 })];
+    expect(ids(filtrarServicosProgramacao(comLib, f({ busca: "lib 19" }), prazos, hoje))).toBe("d");
+    expect(
+      ids(filtrarServicosProgramacao(comLib, f({ busca: "Liberação 19" }), prazos, hoje)),
+    ).toBe("d");
+  });
+
   it("interna × externa pelo setor Externa", () => {
     expect(setorExterno("Externa")).toBe(true);
     expect(setorExterno(" externo ")).toBe(true);

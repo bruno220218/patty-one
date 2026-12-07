@@ -402,6 +402,8 @@ type ServicoFiltravel = {
   equipeNome: string;
   liderNome: string;
   ordemNumero: number | null;
+  /** Optional: a service programmed from a liberação is found by "Lib 19" or "19". */
+  liberacaoNumero?: number | null;
   status: string;
 };
 
@@ -429,6 +431,9 @@ export function filtrarServicosProgramacao<S extends ServicoFiltravel>(
           s.equipeNome,
           s.liderNome,
           s.ordemNumero ? `OP ${s.ordemNumero}` : "",
+          s.liberacaoNumero
+            ? `Lib ${s.liberacaoNumero} Lib. ${s.liberacaoNumero} Liberação ${s.liberacaoNumero}`
+            : "",
         ].some((t) => dobrar(t).includes(q))),
   );
 }

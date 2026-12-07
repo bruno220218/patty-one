@@ -302,6 +302,9 @@ export interface ServicoProgramado {
   veiculoNome: string;
   ordemId: string | null;
   ordemNumero: number | null;
+  /** Liberação it was programmed from (0062), and its number. */
+  liberacaoId: string | null;
+  liberacaoNumero: number | null;
   horaInicio: string | null;
   horaFim: string | null;
   status: StatusProgramacao;
@@ -703,7 +706,7 @@ async function carregarAgendamentos(
 }
 
 const SERVICO_COLUNAS =
-  "id, data, data_original, setor, cadastro_id, cliente, produto, servico, detalhamento, ponto_id, local, quantidade, equipe_id, lider_id, veiculo_id, ordem_id, hora_inicio, hora_fim, status, observacao, posicao, reagendamentos, conflito_confirmado";
+  "id, data, data_original, setor, cadastro_id, cliente, produto, servico, detalhamento, ponto_id, local, quantidade, equipe_id, lider_id, veiculo_id, ordem_id, liberacao_id, hora_inicio, hora_fim, status, observacao, posicao, reagendamentos, conflito_confirmado";
 
 /**
  * Past services still Programado/Em andamento become "Não realizado" and get a copy for today
@@ -757,6 +760,7 @@ async function carregarServicos(
   if (!base.length) return [];
   const ids = base.map((r) => txt(r["id"]));
   const ordemIds = [...new Set(base.map((r) => txt(r["ordem_id"])).filter(Boolean))];
+  const libIds = [...new Set(base.map((r) => txt(r["liberacao_id"])).filter(Boolean))];
   const cadIds = [
     ...new Set(
       base
@@ -765,7 +769,7 @@ async function carregarServicos(
         .filter(Boolean),
     ),
   ];
-  const [ajudantes, imagens, ordens, cads] = await Promise.all([
+  const [ajudantes, imagens, ordens, cads, libs] = await Promise.all([
     rows(
       db
         .from("programacao_servicos_ajudantes")
@@ -779,7 +783,11 @@ async function carregarServicos(
     cadIds.length
       ? rows(db.from("cadastros").select("id, nome").in("id", cadIds))
       : Promise.resolve([] as Row[]),
+    libIds.length
+      ? rows(db.from("liberacoes").select("id, numero").in("id", libIds))
+      : Promise.resolve([] as Row[]),
   ]);
+  const libNum = new Map(libs.map((l) => [txt(l["id"]), num(l["numero"])]));
   const colMap = porId(recursos.colaboradores);
   const veiMap = porId(recursos.veiculos);
   const eqMap = porId(recursos.equipes);
@@ -791,6 +799,7 @@ async function carregarServicos(
     const liderId = txtOuNull(r["lider_id"]);
     const veiculoId = txtOuNull(r["veiculo_id"]);
     const ordemId = txtOuNull(r["ordem_id"]);
+    const liberacaoId = txtOuNull(r["liberacao_id"]);
     const cadastroId = txtOuNull(r["cadastro_id"]);
     return {
       id,
@@ -813,6 +822,8 @@ async function carregarServicos(
       veiculoNome: veiculoId ? (veiMap.get(veiculoId)?.rotulo ?? "") : "",
       ordemId,
       ordemNumero: ordemId ? (ordNum.get(ordemId) ?? null) : null,
+      liberacaoId,
+      liberacaoNumero: liberacaoId ? (libNum.get(liberacaoId) ?? null) : null,
       horaInicio: txtOuNull(r["hora_inicio"]),
       horaFim: txtOuNull(r["hora_fim"]),
       status: r["status"] as StatusProgramacao,
