@@ -271,8 +271,8 @@ describe("pontos do SIGE", () => {
     expect(r).toHaveLength(2);
     expect(r[0]).toMatchObject({
       codigo: "IQA01",
-      tipo: "Painel iqa",
-      nome: "Painel iqa IQA01",
+      tipo: "Painel IQA",
+      nome: "Painel IQA IQA01",
       endereco: "",
       largura: null,
       tamanho_impressao: "",
@@ -295,6 +295,11 @@ describe("pontos do SIGE", () => {
   });
   it("maps SIGE types and refuses another sheet", () => {
     expect(tipoDoSige("OUTDOOR EXCLUSIVO")).toBe("Outdoor exclusivo");
+    // Same names migration 0068 gave the old types.
+    expect(tipoDoSige("PATTY MOVEL (CONVENCIONAL)")).toBe("Patty Móvel (convencional)");
+    expect(tipoDoSige("OUTDOOR USIMINAS INTERNO")).toBe("Outdoor Usiminas interno");
+    expect(tipoDoSige("PAINEL ADESIVADO OU LONADO")).toBe("Painel adesivado ou lonado");
+    expect(tipoDoSige("PAINEL DE ESTRADA")).toBe("Painel de estrada");
     expect(tipoDoSige("PAINEL ELETRONICO RGB")).toBe("Painel de LED");
     expect(medidasDoSige("15,00 x 5,00 m")).toEqual([15, 5]);
     expect(() => prepararPontosSige([["Nome", "Valor"]])).toThrow(/Código e Tipo/);

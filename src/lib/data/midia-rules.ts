@@ -291,7 +291,10 @@ export type PontoSige = {
   estrutura: string;
 };
 
-/** SIGE type names → the names already in tipos_midia; others become sentence case. */
+/**
+ * SIGE type names → the names already in tipos_midia; others become sentence case keeping
+ * acronyms and proper names (`PALAVRAS_TIPO`), the same names migration 0068 gave the old types.
+ */
 const TIPOS_SIGE: Record<string, string> = {
   OUTDOOR: "Outdoor",
   "FRONT LIGHT": "Front-light",
@@ -309,10 +312,20 @@ const chaveCabecalho = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z]/g, "");
 
+/** Words kept as written inside a sentence-case type name (0068): acronyms and proper names. */
+const PALAVRAS_TIPO: Record<string, string> = {
+  led: "LED",
+  rgb: "RGB",
+  iqa: "IQA",
+  usiminas: "Usiminas",
+  patty: "Patty",
+  movel: "Móvel",
+};
+
 export function tipoDoSige(tipo: string): string {
   const t = limpar(tipo).toUpperCase();
   if (TIPOS_SIGE[t]) return TIPOS_SIGE[t];
-  const minusc = t.toLowerCase();
+  const minusc = t.toLowerCase().replace(/[a-zà-ú]+/g, (p) => PALAVRAS_TIPO[p] ?? p);
   return minusc.charAt(0).toUpperCase() + minusc.slice(1);
 }
 
