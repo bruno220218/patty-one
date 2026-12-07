@@ -266,6 +266,7 @@ const SETORES: Setor[] = [
         ],
       },
       {
+        titulo: "Mídia OOH",
         itens: [
           { id: "mapeamento", label: "Mapeamento das áreas", icon: MapIcon, to: "/midia-ooh" },
           {
