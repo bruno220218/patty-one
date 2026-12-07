@@ -266,18 +266,6 @@ const SETORES: Setor[] = [
         ],
       },
       {
-        titulo: "Liberações",
-        itens: [
-          {
-            id: "prod-lib-midia",
-            label: "Liberações Mídia",
-            icon: FileCheck2,
-            to: "/liberacoes",
-            search: { modelo: "midia" },
-          },
-        ],
-      },
-      {
         itens: [
           { id: "mapeamento", label: "Mapeamento das áreas", icon: MapIcon, to: "/midia-ooh" },
           {
@@ -916,9 +904,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
   const bare = BARE_PATHS.some((p) => pathname.startsWith(p));
   // Liberação forms mirror a 12-column spreadsheet, so they get a wider page.
-  const wide =
-    pathname.startsWith("/liberacoes/") ||
-    pathname.startsWith("/planejamento/quadro");
+  const wide = pathname.startsWith("/liberacoes/") || pathname.startsWith("/planejamento/quadro");
   const { data: me } = useCurrentUser();
   const signOut = useSignOut();
   const showNotifications = !bare && Boolean(me?.isMember);
