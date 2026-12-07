@@ -252,19 +252,6 @@ export const useOrdensDaLiberacao = (liberacaoId: string) =>
     enabled: Boolean(liberacaoId),
   });
 
-export const usePlanejamento = (inicio: string, fim: string) =>
-  useQuery({
-    queryKey: ["operacao", "planejamento", inicio, fim],
-    queryFn: () => operacaoRepository.planejamento(inicio, fim),
-    placeholderData: keepPreviousData,
-  });
-
-export const useProgramacao = (data: string) =>
-  useQuery({
-    queryKey: ["operacao", "programacao", data],
-    queryFn: () => operacaoRepository.programacao(data),
-  });
-
 export const useProgramacaoSemana = (inicio: string, fim: string) =>
   useQuery({
     queryKey: ["operacao", "programacao-semana", inicio, fim],

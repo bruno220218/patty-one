@@ -257,13 +257,11 @@ const SETORES: Setor[] = [
         titulo: "Programação",
         itens: [
           {
-            id: "programacao",
-            label: "Programação Produção",
-            icon: CalendarRange,
-            to: "/planejamento/programacao",
+            id: "quadro",
+            label: "Programação de serviços",
+            icon: LayoutGrid,
+            to: "/planejamento/quadro",
           },
-          { id: "quadro", label: "Quadro da semana", icon: LayoutGrid, to: "/planejamento/quadro" },
-          { id: "cronograma", label: "Cronograma", icon: CalendarDays, to: "/planejamento" },
           { id: "ordens", label: "Ordens de produção", icon: ClipboardList, to: "/producao" },
         ],
       },
@@ -920,7 +918,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Liberação forms mirror a 12-column spreadsheet, so they get a wider page.
   const wide =
     pathname.startsWith("/liberacoes/") ||
-    pathname.startsWith("/planejamento/programacao") ||
     pathname.startsWith("/planejamento/quadro");
   const { data: me } = useCurrentUser();
   const signOut = useSignOut();

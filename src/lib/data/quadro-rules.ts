@@ -239,7 +239,13 @@ type ServicoParaAviso = {
 };
 
 export type AvisoProgramacao<S, I> = {
-  id: "sem_baixa" | "depois_do_prazo" | "sem_equipe" | "vencido_sem_data" | "vencendo_sem_data";
+  id:
+    | "sem_baixa"
+    | "pendentes"
+    | "depois_do_prazo"
+    | "sem_equipe"
+    | "vencido_sem_data"
+    | "vencendo_sem_data";
   tom: "perigo" | "aviso";
   titulo: string;
   detalhe: string;
@@ -252,7 +258,8 @@ const diasEntre = (de: string, ate: string) =>
   Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
 
 /**
- * What needs the PCP's attention: past services still without baixa, services programmed
+ * What needs the PCP's attention: past services still without baixa, services not done or
+ * waiting for a team (they need a new date), services programmed
  * after the client's deadline (`prazos`: service id → order/liberação deadline), upcoming
  * services with no team, and orders/liberações with no date whose deadline passed or is
  * within 2 days. Only non-empty notices, worst first.
@@ -261,6 +268,8 @@ export function avisosDaProgramacao<S extends ServicoParaAviso, I extends { praz
   entrada: {
     itens: readonly S[];
     semBaixa: readonly S[];
+    /** "Não realizado" / "Aguardando equipe", any day. */
+    pendencias: readonly S[];
     aProgramar: readonly I[];
     prazos: Readonly<Record<string, string>>;
   },
@@ -269,6 +278,7 @@ export function avisosDaProgramacao<S extends ServicoParaAviso, I extends { praz
   const abertos = (s: S) => s.status !== "Concluído" && s.status !== "Não realizado";
   const futuros = entrada.itens.filter((s) => s.data >= hoje && abertos(s));
   const semBaixa = [...entrada.semBaixa].sort((a, b) => a.data.localeCompare(b.data));
+  const pendentes = [...entrada.pendencias].sort((a, b) => a.data.localeCompare(b.data));
   const depois = futuros.filter((s) => {
     const p = entrada.prazos[s.id];
     return p !== undefined && p < s.data;
@@ -285,6 +295,14 @@ export function avisosDaProgramacao<S extends ServicoParaAviso, I extends { praz
       titulo: `${semBaixa.length} ${plural(semBaixa.length, "serviço sem baixa", "serviços sem baixa")}`,
       detalhe: "Dias que já passaram e o serviço ainda está Programado ou Em andamento.",
       servicos: semBaixa,
+      itens: [],
+    },
+    {
+      id: "pendentes",
+      tom: "perigo",
+      titulo: `${pendentes.length} ${plural(pendentes.length, "serviço não realizado ou aguardando equipe", "serviços não realizados ou aguardando equipe")}`,
+      detalhe: "Precisam de nova data. Toque no serviço e use Reagendar.",
+      servicos: pendentes,
       itens: [],
     },
     {
