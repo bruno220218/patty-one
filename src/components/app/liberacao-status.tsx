@@ -3,7 +3,9 @@ import { Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
   Clock,
+  CheckCheck,
   FileDiff,
+  Undo2,
   FolderOpen,
   FolderPlus,
   History,
@@ -180,6 +182,16 @@ const EVENTO: Record<LiberacaoEvento["tipo"], { label: string; icon: typeof Cloc
       icon: FileDiff,
       tone: "text-status-progress-foreground",
     },
+    ja_feita: {
+      label: "Marcada como já feita na Programação de serviços",
+      icon: CheckCheck,
+      tone: "text-status-done-foreground",
+    },
+    volta_programacao: {
+      label: "Voltou para a Programação de serviços",
+      icon: Undo2,
+      tone: "text-status-progress-foreground",
+    },
   };
 
 /** Timeline: criada → reprovada → reenviada → aprovada, with the team's comments in between. */
@@ -226,7 +238,9 @@ export function LiberacaoHistorico({
                   </p>
                   {e.detalhe && (
                     <p className="whitespace-pre-wrap text-muted-foreground">
-                      {e.tipo === "alteracao_pedido" ? e.detalhe : `“${e.detalhe}”`}
+                      {e.tipo === "alteracao_pedido" || e.tipo === "volta_programacao"
+                        ? e.detalhe
+                        : `“${e.detalhe}”`}
                     </p>
                   )}
                 </div>

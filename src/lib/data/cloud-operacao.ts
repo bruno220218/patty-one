@@ -337,6 +337,13 @@ export interface LiberacaoAProgramar {
   servicos: string;
 }
 
+/** A liberação out of "A programar": marked "Já foi feita" or every service of it Concluído. */
+export interface LiberacaoFeita extends LiberacaoAProgramar {
+  origem: "ja_feita" | "concluida";
+  quando: string;
+  por: string;
+}
+
 export interface ProgramacaoSemana {
   itens: ServicoProgramado[];
   /** Open production orders with no service from today on and no current appointment. */
@@ -950,24 +957,26 @@ const RESULTADO_EXCLUSAO: Record<string, string> = {
 };
 
 /** Approved liberações still to programme; [] while migration 0062 isn't applied. */
+const liberacaoAProgramarDoDb = (r: Row): LiberacaoAProgramar => ({
+  id: txt(r["id"]),
+  numero: num(r["numero"]),
+  modelo: txt(r["modelo"]),
+  cliente: txt(r["cliente"]),
+  cadastroId: txtOuNull(r["cadastro_id"]),
+  endereco: txt(r["endereco"]),
+  dataEntrega: txtOuNull(r["data_entrega"]),
+  horarioInstalacao: txt(r["horario_instalacao"]),
+  observacoes: txt(r["observacoes"]),
+  servicos: txt(r["servicos"]),
+});
+
 async function liberacoesAProgramar(): Promise<LiberacaoAProgramar[]> {
   const { data, error } = await db.rpc("liberacoes_a_programar");
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883") return [];
     throw dbError(error);
   }
-  return ((data ?? []) as Row[]).map((r) => ({
-    id: txt(r["id"]),
-    numero: num(r["numero"]),
-    modelo: txt(r["modelo"]),
-    cliente: txt(r["cliente"]),
-    cadastroId: txtOuNull(r["cadastro_id"]),
-    endereco: txt(r["endereco"]),
-    dataEntrega: txtOuNull(r["data_entrega"]),
-    horarioInstalacao: txt(r["horario_instalacao"]),
-    observacoes: txt(r["observacoes"]),
-    servicos: txt(r["servicos"]),
-  }));
+  return ((data ?? []) as Row[]).map(liberacaoAProgramarDoDb);
 }
 
 // ---------- Repositório ----------
@@ -1548,6 +1557,23 @@ export const operacaoRepository = {
       ).sort((a, b) => (a.dataPrevista ?? "9999").localeCompare(b.dataPrevista ?? "9999")),
       recursos,
     };
+  },
+
+  /** Liberações out of "A programar" because they're done (0072), most recent first. */
+  async liberacoesFeitas(): Promise<LiberacaoFeita[]> {
+    const { data, error } = await db.rpc("liberacoes_feitas_programacao");
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883") {
+        throw new Error("Falta rodar o SQL 0072 (liberações feitas) no Supabase.");
+      }
+      throw dbError(error);
+    }
+    return ((data ?? []) as Row[]).map((r) => ({
+      ...liberacaoAProgramarDoDb(r),
+      origem: txt(r["origem"]) === "ja_feita" ? "ja_feita" : "concluida",
+      quando: txt(r["quando"]),
+      por: txt(r["por"]),
+    }));
   },
 
   /** "Já foi feita": takes an approved liberação out of "A programar" (0063); `desfazer` brings it back. */

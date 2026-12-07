@@ -39,6 +39,7 @@ import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { selectClass, TOM, TOM_STATUS_PROGRAMACAO } from "@/components/app/operacao-ui";
 import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
 import { EnviarEquipesDialog } from "@/components/app/enviar-equipes-dialog";
+import { LiberacoesFeitasDialog } from "@/components/app/liberacoes-feitas-dialog";
 import { ResumoDia } from "@/components/app/programacao-paineis";
 import { ProgramacaoFiltrosBar } from "@/components/app/programacao-filtros-bar";
 import { ServicoDialog as ServicoFormulario } from "@/components/app/servico-dialog";
@@ -174,6 +175,10 @@ function QuadroPage() {
   const [programar, setProgramar] = useState<Programar | null>(null);
   const [ultimaEquipe, setUltimaEquipe] = useState("");
   const [enviar, setEnviar] = useState(false);
+  /** "Feitas": liberações already done, to bring back to the production line. */
+  const [feitas, setFeitas] = useState(false);
+  /** A done liberação being programmed again (it isn't in "A programar"). */
+  const [extra, setExtra] = useState<Item | null>(null);
   /** Full service form: a new service or "Editar" from the service dialog. */
   const [editar, setEditar] = useState<LinhaProgramacao | null>(null);
   const { salvar, dialogo } = useSalvarServicoVerificado(dados?.recursos ?? RECURSOS_VAZIOS);
@@ -314,6 +319,12 @@ function QuadroPage() {
               <Button variant="outline" onClick={() => setEditar(linhaVazia(diaPadrao))}>
                 <Plus />
                 Novo serviço
+              </Button>
+            )}
+            {podeGerir && dados && (
+              <Button variant="outline" onClick={() => setFeitas(true)}>
+                <CheckCheck />
+                Feitas
               </Button>
             )}
           </div>
@@ -582,14 +593,28 @@ function QuadroPage() {
           <ProgramarDialog
             inicial={programar}
             dados={dados}
-            itens={itens}
+            itens={extra ? [extra, ...itens.filter((i) => i.chave !== extra.chave)] : itens}
             dias={dias}
             onProgramado={setUltimaEquipe}
             onNovo={(d) => {
               setProgramar(null);
               setEditar(linhaVazia(d));
             }}
-            onFechar={() => setProgramar(null)}
+            onFechar={() => {
+              setProgramar(null);
+              setExtra(null);
+            }}
+          />
+        )}
+        {feitas && (
+          <LiberacoesFeitasDialog
+            onFechar={() => setFeitas(false)}
+            onProgramar={(lib) => {
+              const item = itensAProgramar([], [lib])[0]!;
+              setFeitas(false);
+              setExtra(item);
+              setProgramar({ chave: item.chave, data: diaPadrao, equipeId: ultimaEquipe });
+            }}
           />
         )}
         {dados && editar && (
@@ -702,6 +727,8 @@ function CartaoItem({
 }) {
   const run = useDataAction();
   const [dispensando, setDispensando] = useState(false);
+  // "Já foi feita" asks once more (a slip of the finger concludes the liberação's project).
+  const [confirmando, setConfirmando] = useState(false);
   const prazo = prazoDaOrdem(item.prazo, hoje);
 
   /** Out of the list right away, with "Desfazer" in the message. */
@@ -710,13 +737,19 @@ function CartaoItem({
     const ok = await run(() => operacaoRepository.dispensarLiberacao(id).then(() => true));
     setDispensando(false);
     if (ok) {
-      toast.success(`${item.rotulo} saiu da lista e o projeto dela foi concluído.`, {
-        action: {
-          label: "Desfazer",
-          onClick: () =>
-            void run(() => operacaoRepository.dispensarLiberacao(id, true), "Voltou para a lista."),
+      toast.success(
+        `${item.rotulo} saiu da lista e o projeto dela foi concluído. Ela fica em "Feitas".`,
+        {
+          action: {
+            label: "Desfazer",
+            onClick: () =>
+              void run(
+                () => operacaoRepository.dispensarLiberacao(id, true),
+                "Voltou para a lista.",
+              ),
+          },
         },
-      });
+      );
     }
   }
 
@@ -744,23 +777,47 @@ function CartaoItem({
         <Badge variant="outline" className={TOM[prazo.tom]}>
           {prazo.texto}
         </Badge>
-        <div className="flex gap-2">
-          {item.tipo === "liberacao" && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 flex-1 px-2 text-xs"
-              disabled={dispensando}
-              onClick={() => void jaFoiFeita(item.liberacao.id)}
-            >
-              {dispensando ? <Loader2 className="animate-spin" /> : <CheckCheck />}
-              Já foi feita
+        {confirmando && item.tipo === "liberacao" ? (
+          <div className="space-y-1.5 rounded-md border border-amber-400/50 bg-amber-400/10 p-2 text-xs">
+            <p>Confirma que já foi feita? Ela sai da lista e o projeto dela é concluído.</p>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 flex-1 px-2 text-xs"
+                onClick={() => setConfirmando(false)}
+              >
+                Não
+              </Button>
+              <Button
+                size="sm"
+                className="h-8 flex-1 px-2 text-xs"
+                disabled={dispensando}
+                onClick={() => void jaFoiFeita(item.liberacao.id)}
+              >
+                {dispensando ? <Loader2 className="animate-spin" /> : <CheckCheck />}
+                Sim, já foi feita
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            {item.tipo === "liberacao" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 flex-1 px-2 text-xs"
+                onClick={() => setConfirmando(true)}
+              >
+                <CheckCheck />
+                Já foi feita
+              </Button>
+            )}
+            <Button size="sm" className="h-8 flex-1 px-3" onClick={onProgramar}>
+              Programar
             </Button>
-          )}
-          <Button size="sm" className="h-8 flex-1 px-3" onClick={onProgramar}>
-            Programar
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

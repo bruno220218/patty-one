@@ -217,7 +217,9 @@ export interface LiberacaoEvento {
     | "email_enviado"
     | "comentario"
     /** Automatic: the pedido changed after the liberação (0038). */
-    | "alteracao_pedido";
+    | "alteracao_pedido"
+    | "ja_feita"
+    | "volta_programacao";
   detalhe: string;
   autorNome: string;
   createdAt: string;
