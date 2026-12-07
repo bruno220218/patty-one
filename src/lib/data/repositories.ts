@@ -31,6 +31,8 @@ export interface ProjectRepository {
   list(options: { archived: boolean }): Promise<Project[]>;
   get(id: string): Promise<Project | null>;
   create(input: NewProjectInput): Promise<Project>;
+  /** Gestão/PCP: appends the checklist's tasks to the project, even a locked one (0071). */
+  addChecklist(projectId: string, checklistId: string): Promise<Project>;
   update(id: string, input: ProjectInput): Promise<Project>;
   duplicate(id: string): Promise<Project>;
   setArchived(id: string, archived: boolean): Promise<Project>;
@@ -56,6 +58,11 @@ export interface LiberacaoRepository {
   /** PCP/direção/gestão: approve and link the project created for production. */
   /** projectId null: liberação linked to a pedido, whose orders replace the Projeto (0036). */
   aprovar(id: string, projectId: string | null): Promise<void>;
+  /**
+   * PCP/direção/gestão: links the production project to a liberação already approved without
+   * one (e.g. imported from the spreadsheets). Allowed by guard_liberacoes (0006).
+   */
+  vincularProjeto(id: string, projectId: string): Promise<void>;
   /** PCP/direção/gestão: reject with a reason; it goes back to comercial for editing. */
   reprovar(id: string, motivo: string): Promise<void>;
   /** History: criada, reprovada, reenviada, aprovada, comentários. */

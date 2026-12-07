@@ -5,6 +5,7 @@ import {
   ArchiveRestore,
   ArrowLeft,
   Copy,
+  ListPlus,
   Lock,
   Pencil,
   SearchX,
@@ -20,8 +21,9 @@ import { EmptyState } from "@/components/app/empty-state";
 import { ProjectProgressBar } from "@/components/app/project-progress";
 import { BlockerPanel } from "@/components/app/blocker-panel";
 import { ClientInfoCard } from "@/components/app/client-info-card";
+import { AdicionarChecklistDialog } from "@/components/app/adicionar-checklist-dialog";
 import { useCurrentUser, useDataAction, useProject } from "@/hooks/use-data";
-import { projectProgress, projectRepository, projectStatus } from "@/lib/data";
+import { canGerirChecklists, projectProgress, projectRepository, projectStatus } from "@/lib/data";
 import { formatDate, formatDateOnly } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/projetos/$projectId")({
@@ -47,6 +49,7 @@ function ProjectDetailPage() {
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
 
   const back = (
     <Button variant="outline" asChild className="mb-6">
@@ -124,12 +127,20 @@ function ProjectDetailPage() {
             </p>
           )}
         </div>
-        {project.locked && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-locked px-2.5 py-0.5 text-xs font-semibold text-locked-foreground">
-            <Lock className="h-3 w-3" />
-            Parâmetros fixos — apenas marque o que foi feito
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {canGerirChecklists(me) && (
+            <Button variant="outline" size="sm" onClick={() => setChecklistOpen(true)}>
+              <ListPlus />
+              Adicionar checklist
+            </Button>
+          )}
+          {project.locked && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-locked px-2.5 py-0.5 text-xs font-semibold text-locked-foreground">
+              <Lock className="h-3 w-3" />
+              Parâmetros fixos — apenas marque o que foi feito
+            </span>
+          )}
+        </div>
       </div>
 
       <TaskList
@@ -196,6 +207,23 @@ function ProjectDetailPage() {
       </div>
 
       <BlockerPanel project={project} />
+
+      <AdicionarChecklistDialog
+        open={checklistOpen}
+        onOpenChange={setChecklistOpen}
+        locked={project.locked}
+        onConfirm={(ids) =>
+          run(
+            async () => {
+              for (const checklistId of ids) await projectRepository.addChecklist(id, checklistId);
+              return true;
+            },
+            ids.length === 1
+              ? "Checklist adicionado ao projeto."
+              : "Checklists adicionados ao projeto.",
+          )
+        }
+      />
 
       <ProjectFormDialog
         mode="edit"

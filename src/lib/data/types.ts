@@ -113,8 +113,11 @@ export interface ProjectInput {
 }
 
 export interface NewProjectInput extends ProjectInput {
-  /** null = empty project */
-  checklistId: string | null;
+  /**
+   * Checklists whose tasks go into the project, in this order; [] = empty project. The first
+   * one decides the lock (parâmetros fixos); the others are appended (0071).
+   */
+  checklistIds: string[];
 }
 
 export type MoveDirection = "up" | "down";

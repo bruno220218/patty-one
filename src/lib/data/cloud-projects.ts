@@ -161,12 +161,30 @@ export const cloudProjectRepository: ProjectRepository = {
         _name: requireText(input.name, NAME_REQUIRED),
         _description: input.description.trim(),
         _due_date: normalizeDueDate(input.dueDate) as string,
-        _checklist_id: input.checklistId as string,
+        _checklist_id: (input.checklistIds[0] ?? null) as string,
       }),
     );
+    // Other checklists are appended in order (0071).
+    for (const checklistId of input.checklistIds.slice(1)) {
+      unwrap(
+        await db.rpc("adicionar_checklist_projeto", {
+          _project_id: id,
+          _checklist_id: checklistId,
+        }),
+      );
+    }
     // create_project only knows the base fields; client info is saved right after.
     await saveClientInfo(id, input.clientInfo);
     return fetchOne(id);
+  },
+  async addChecklist(projectId, checklistId) {
+    unwrap(
+      await db.rpc("adicionar_checklist_projeto", {
+        _project_id: projectId,
+        _checklist_id: checklistId,
+      }),
+    );
+    return fetchOne(projectId);
   },
   async update(id, input) {
     const { error } = await db

@@ -57,6 +57,7 @@ function LiberacaoPage() {
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [aprovarOpen, setAprovarOpen] = useState(false);
+  const [criarProjetoOpen, setCriarProjetoOpen] = useState(false);
   const [reprovarOpen, setReprovarOpen] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const queryClient = useQueryClient();
@@ -152,6 +153,7 @@ function LiberacaoPage() {
         canEdit={canEdit}
         onAprovar={() => setAprovarOpen(true)}
         onReprovar={() => setReprovarOpen(true)}
+        onCriarProjeto={() => setCriarProjetoOpen(true)}
       />
 
       <LiberacaoEditor
@@ -237,6 +239,24 @@ function LiberacaoPage() {
           if (project) void enviarEmail({ silenciosoSemLista: true });
           return project;
         }}
+      />
+      <AprovarDialog
+        open={criarProjetoOpen}
+        onOpenChange={setCriarProjetoOpen}
+        liberacao={lib}
+        criarProjeto
+        onConfirm={(input) =>
+          run(async () => {
+            const created = await projectRepository.create(input);
+            try {
+              await liberacaoRepository.vincularProjeto(lib.id, created.id);
+            } catch (error) {
+              await projectRepository.remove(created.id).catch(() => undefined);
+              throw error;
+            }
+            return created;
+          }, "Projeto criado e ligado à liberação.")
+        }
       />
       <ReprovarDialog
         open={reprovarOpen}

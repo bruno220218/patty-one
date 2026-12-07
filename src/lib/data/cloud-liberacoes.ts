@@ -266,6 +266,11 @@ export const cloudLiberacaoRepository: LiberacaoRepository = {
     return updated;
   },
 
+  async vincularProjeto(id, projectId) {
+    const { error } = await db.from("liberacoes").update({ project_id: projectId }).eq("id", id);
+    if (error) throw friendly(error);
+  },
+
   async aprovar(id, projectId) {
     const { error } = await db
       .from("liberacoes")

@@ -10,14 +10,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ChecklistsPicker } from "@/components/app/checklists-picker";
 import { useChecklists } from "@/hooks/use-data";
 import {
   EMPTY_CLIENT_INFO,
@@ -25,8 +19,6 @@ import {
   type Liberacao,
   type ProjectClientInfo,
 } from "@/lib/data";
-
-const SEM_CHECKLIST = "__vazio__";
 
 /** Short project description from the liberação items (services). */
 function descricaoDoProjeto(lib: Liberacao): string {
@@ -43,7 +35,8 @@ export interface AprovarInput {
   name: string;
   description: string;
   dueDate: string | null;
-  checklistId: string | null;
+  /** [] = projeto vazio; vários = tarefas de todos, nessa ordem. */
+  checklistIds: string[];
   clientInfo: ProjectClientInfo;
 }
 
@@ -60,29 +53,35 @@ function clientInfoDaLiberacao(lib: Liberacao): ProjectClientInfo {
   return { ...EMPTY_CLIENT_INFO, serviceType: servicos.join(", ") };
 }
 
-/** PCP/direção approves: creates the production project (from a checklist) and links it. */
+/**
+ * PCP/direção approves: creates the production project (from one or more checklists) and links
+ * it. `criarProjeto`: the liberação is already approved without a project (imported from the
+ * spreadsheets), so it only creates and links the project.
+ */
 export function AprovarDialog({
   open,
   onOpenChange,
   liberacao,
+  criarProjeto = false,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   liberacao: Liberacao;
+  criarProjeto?: boolean;
   /** Resolves to undefined when it failed (dialog stays open). */
   onConfirm: (input: AprovarInput) => Promise<unknown>;
 }) {
   const { data: checklists } = useChecklists();
   const [name, setName] = useState("");
-  const [checklistId, setChecklistId] = useState(SEM_CHECKLIST);
+  const [checklistIds, setChecklistIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setName(liberacao.cliente);
-      setChecklistId(SEM_CHECKLIST);
+      setChecklistIds([]);
       setError(null);
     }
   }, [open, liberacao.cliente]);
@@ -98,7 +97,7 @@ export function AprovarDialog({
       name: name.trim(),
       description: descricaoDoProjeto(liberacao),
       dueDate: liberacao.dataEntrega,
-      checklistId: checklistId === SEM_CHECKLIST ? null : checklistId,
+      checklistIds,
       clientInfo: clientInfoDaLiberacao(liberacao),
     });
     setSaving(false);
@@ -107,14 +106,28 @@ export function AprovarDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-xl sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-xl sm:max-w-md">
         <form onSubmit={submit} className="space-y-5" noValidate>
           <DialogHeader>
-            <DialogTitle>Aprovar liberação nº {liberacao.numero}</DialogTitle>
+            <DialogTitle>
+              {criarProjeto
+                ? `Projeto de produção da liberação nº ${liberacao.numero}`
+                : `Aprovar liberação nº ${liberacao.numero}`}
+            </DialogTitle>
             <DialogDescription>
-              A liberação vai para a produção: será criado um projeto em Projetos
-              {liberacao.dataEntrega ? " com o prazo da data de entrega" : ""}. Depois de aprovada,
-              ela não pode mais ser editada pelo comercial.
+              {criarProjeto ? (
+                <>
+                  A liberação já foi aprovada, mas ainda não tem projeto. Será criado um projeto em
+                  Projetos{liberacao.dataEntrega ? " com o prazo da data de entrega" : ""}, ligado a
+                  ela.
+                </>
+              ) : (
+                <>
+                  A liberação vai para a produção: será criado um projeto em Projetos
+                  {liberacao.dataEntrega ? " com o prazo da data de entrega" : ""}. Depois de
+                  aprovada, ela não pode mais ser editada pelo comercial.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -132,20 +145,13 @@ export function AprovarDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="aprovar-checklist">Checklist de tarefas</Label>
-            <Select value={checklistId} onValueChange={setChecklistId}>
-              <SelectTrigger id="aprovar-checklist">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={SEM_CHECKLIST}>Projeto vazio (sem tarefas)</SelectItem>
-                {(checklists ?? []).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name} · {c.tasks.length} {c.tasks.length === 1 ? "tarefa" : "tarefas"}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="aprovar-checklist">Checklists de tarefas</Label>
+            <ChecklistsPicker
+              id="aprovar-checklist"
+              checklists={checklists ?? []}
+              value={checklistIds}
+              onChange={setChecklistIds}
+            />
             <p className="text-xs text-muted-foreground">
               As tarefas são executadas por Criação, Produção e Montagem.
             </p>
@@ -158,7 +164,13 @@ export function AprovarDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Aprovando…" : "Aprovar e criar projeto"}
+              {saving
+                ? criarProjeto
+                  ? "Criando…"
+                  : "Aprovando…"
+                : criarProjeto
+                  ? "Criar projeto"
+                  : "Aprovar e criar projeto"}
             </Button>
           </DialogFooter>
         </form>

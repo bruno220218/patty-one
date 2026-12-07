@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ChecklistsPicker } from "@/components/app/checklists-picker";
 import { Textarea } from "@/components/ui/textarea";
 import {
   EMPTY_CLIENT_INFO,
@@ -27,9 +27,6 @@ import {
   type ProjectClientInfo,
   type ProjectInput,
 } from "@/lib/data";
-import { pluralTasks } from "@/lib/format";
-
-const EMPTY = "__empty__";
 
 const LAMINATION_UNSET = "unset";
 const laminationToValue = (v: boolean | null) => (v === null ? LAMINATION_UNSET : v ? "yes" : "no");
@@ -62,7 +59,7 @@ type Props = {
 
 export function ProjectFormDialog(props: Props) {
   const { open, onOpenChange } = props;
-  const [source, setSource] = useState(EMPTY);
+  const [fontes, setFontes] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -79,11 +76,7 @@ export function ProjectFormDialog(props: Props) {
       setDueDate(props.project.dueDate ?? "");
       setClientInfo(props.project.clientInfo);
     } else {
-      const initial =
-        props.defaultChecklistId !== undefined
-          ? (props.defaultChecklistId ?? EMPTY)
-          : (props.checklists[0]?.id ?? EMPTY);
-      setSource(initial);
+      setFontes(props.defaultChecklistId ? [props.defaultChecklistId] : []);
       setName("");
       setDescription("");
       setDueDate("");
@@ -91,9 +84,6 @@ export function ProjectFormDialog(props: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-
-  const selected =
-    props.mode === "create" ? props.checklists.find((c) => c.id === source) : undefined;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -105,7 +95,7 @@ export function ProjectFormDialog(props: Props) {
     const base = { name, description, dueDate: dueDate || null, clientInfo };
     const result =
       props.mode === "create"
-        ? await props.onSubmit({ ...base, checklistId: source === EMPTY ? null : source })
+        ? await props.onSubmit({ ...base, checklistIds: fontes })
         : await props.onSubmit(base);
     setSaving(false);
     if (result !== undefined) onOpenChange(false);
@@ -119,33 +109,20 @@ export function ProjectFormDialog(props: Props) {
             <DialogTitle>{props.mode === "create" ? "Novo projeto" : "Editar projeto"}</DialogTitle>
             <DialogDescription>
               {props.mode === "create"
-                ? "As tarefas do checklist são copiadas para o projeto, todas desmarcadas."
+                ? "As tarefas dos checklists marcados são copiadas para o projeto, todas desmarcadas."
                 : "Altere os dados do projeto e as informações do cliente."}
             </DialogDescription>
           </DialogHeader>
 
           {props.mode === "create" && (
             <div className="space-y-2">
-              <Label htmlFor="project-source">Criar a partir de</Label>
-              <Select value={source} onValueChange={setSource}>
-                <SelectTrigger id="project-source" className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={EMPTY}>Projeto vazio</SelectItem>
-                  {props.checklists.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name} · {pluralTasks(c.tasks.length)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {selected?.fixedParams && (
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Lock className="h-3 w-3" />
-                  Checklist com parâmetros fixos: as tarefas do projeto ficarão travadas.
-                </p>
-              )}
+              <Label htmlFor="project-source">Checklists</Label>
+              <ChecklistsPicker
+                id="project-source"
+                checklists={props.checklists}
+                value={fontes}
+                onChange={setFontes}
+              />
             </div>
           )}
 

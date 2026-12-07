@@ -5,6 +5,7 @@ import {
   Clock,
   FileDiff,
   FolderOpen,
+  FolderPlus,
   History,
   Mail,
   MessageSquare,
@@ -65,6 +66,7 @@ export function LiberacaoStatusPanel({
   canEdit,
   onAprovar,
   onReprovar,
+  onCriarProjeto,
 }: {
   liberacao: Liberacao;
   posicao: number | undefined;
@@ -73,6 +75,8 @@ export function LiberacaoStatusPanel({
   canEdit: boolean;
   onAprovar: () => void;
   onReprovar: () => void;
+  /** Approved without a project nor pedido (imported from the spreadsheets): create it now. */
+  onCriarProjeto?: (() => void) | undefined;
 }) {
   return (
     <section
@@ -132,6 +136,16 @@ export function LiberacaoStatusPanel({
             </Button>
           </>
         )}
+        {liberacao.status === "aprovada" &&
+          !liberacao.projectId &&
+          !liberacao.vendaId &&
+          canAprovar &&
+          onCriarProjeto && (
+            <Button onClick={onCriarProjeto}>
+              <FolderPlus />
+              Criar projeto de produção
+            </Button>
+          )}
         {liberacao.status === "aprovada" && liberacao.projectId && (
           <Button asChild>
             <Link to="/projetos/$projectId" params={{ projectId: liberacao.projectId }}>
