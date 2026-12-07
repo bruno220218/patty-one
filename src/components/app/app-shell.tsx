@@ -118,7 +118,12 @@ type NavItem = {
   search?: Record<string, string>;
   gestorOnly?: boolean;
 };
-type NavSub = { titulo?: string; itens: NavItem[] };
+type NavSub = {
+  titulo?: string;
+  itens: NavItem[];
+  /** Also shown, alone in its sector, to people with one of these functions (e.g. PCP in Gestão). */
+  funcoes?: string[];
+};
 /** Top level of the menu: a sector, shown to people with one of its functions (and gestão). */
 type Setor = {
   titulo: string;
@@ -481,6 +486,7 @@ const SETORES: Setor[] = [
       },
       {
         titulo: "Cadastros da produção",
+        funcoes: ["pcp"],
         itens: [
           {
             id: "equipes-planejamento",
@@ -794,12 +800,13 @@ function SidebarBody({
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Principal">
         {SETORES.map((setor) => {
+          const temFuncao = (fs: string[]) => fs.some((f) => me?.funcoes.includes(f as never));
           const veSetor =
             !setor.funcoes ||
             (Boolean(me?.isGestor) && !setor.soParaFuncao) ||
-            setor.funcoes.some((f) => me?.funcoes.includes(f as never));
-          if (!veSetor) return null;
+            temFuncao(setor.funcoes);
           const subs = setor.subs
+            .filter((sub) => veSetor || (sub.funcoes !== undefined && temFuncao(sub.funcoes)))
             .map((sub) => ({ ...sub, itens: sub.itens.filter(visible) }))
             .filter((sub) => sub.itens.length > 0);
           if (subs.length === 0) return null;
