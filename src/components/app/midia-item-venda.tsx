@@ -12,6 +12,7 @@ import {
   hojeISO,
   midiaRepository,
   ocupacaoParaVenda,
+  produtoPorBissemana,
   type ItemForm,
   type PontoMidia,
 } from "@/lib/data";
@@ -20,7 +21,8 @@ import { cn } from "@/lib/utils";
 /** How many bi-weeks ahead the Outdoor picker offers. */
 const BISSEMANAS_A_FRENTE = 26;
 
-const ehOutdoor = (p: PontoMidia | undefined) => p?.tipoNome.trim().toLowerCase() === "outdoor";
+/** Every type with "outdoor" in its name ("Outdoor exclusivo"…) is sold by bi-week (0066). */
+const ehOutdoor = (p: PontoMidia | undefined) => !!p && produtoPorBissemana(p.tipoNome);
 const rotuloPonto = (p: PontoMidia) => `${p.codigo ? `${p.codigo} — ` : ""}${p.nome}`;
 
 /**
