@@ -625,7 +625,7 @@ function CartaoItem({
     const ok = await run(() => operacaoRepository.dispensarLiberacao(id).then(() => true));
     setDispensando(false);
     if (ok) {
-      toast.success(`${item.rotulo} saiu da lista.`, {
+      toast.success(`${item.rotulo} saiu da lista e o projeto dela foi concluído.`, {
         action: {
           label: "Desfazer",
           onClick: () =>

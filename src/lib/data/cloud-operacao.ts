@@ -698,6 +698,15 @@ async function carregarAgendamentos(
 const SERVICO_COLUNAS =
   "id, data, data_original, setor, cadastro_id, cliente, produto, servico, detalhamento, ponto_id, local, quantidade, equipe_id, lider_id, veiculo_id, ordem_id, hora_inicio, hora_fim, status, observacao, posicao, reagendamentos, conflito_confirmado";
 
+/**
+ * Past services still Programado/Em andamento become "Não realizado" and get a copy for today
+ * (0070; pg_cron does it at night too). Before 0070, or on any error, the board just loads.
+ */
+async function seguirSemBaixa(): Promise<void> {
+  const { error } = await db.rpc("seguir_servicos_sem_baixa");
+  if (error) console.warn("seguir_servicos_sem_baixa", error.message);
+}
+
 /** Client deadline of each service: its order's data prevista, else its liberação's data de entrega. */
 async function prazosDosServicos(
   itens: ServicoProgramado[],
@@ -1366,6 +1375,7 @@ export const operacaoRepository = {
 
   // ----- Programação de serviços -----
   async programacao(data: string): Promise<ProgramacaoDia> {
+    await seguirSemBaixa();
     const recursos = await carregarRecursos();
     const hoje = hojeISO();
     const [itens, pendencias, agendamentos, ordens, semBaixa, abertas, comServico, comAgenda] =
@@ -1384,6 +1394,7 @@ export const operacaoRepository = {
             .from("programacao_servicos")
             .select(SERVICO_COLUNAS)
             .in("status", ["Não realizado", "Aguardando equipe"])
+            .eq("seguiu", false)
             .order("data")
             .limit(500),
           recursos,
@@ -1460,6 +1471,7 @@ export const operacaoRepository = {
 
   /** Services from `inicio` to `fim` and the orders still to programme (Quadro da semana). */
   async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
+    await seguirSemBaixa();
     const recursos = await carregarRecursos();
     const hoje = hojeISO();
     const [itens, abertas, comServico, comAgenda, liberacoes, semBaixa, pendencias] =
@@ -1516,6 +1528,7 @@ export const operacaoRepository = {
             .from("programacao_servicos")
             .select(SERVICO_COLUNAS)
             .in("status", ["Não realizado", "Aguardando equipe"])
+            .eq("seguiu", false)
             .order("data")
             .limit(500),
           recursos,
