@@ -277,24 +277,6 @@ const SETORES: Setor[] = [
           },
         ],
       },
-      {
-        titulo: "Cadastros da produção",
-        itens: [
-          {
-            id: "equipes-planejamento",
-            label: "Equipes de planejamento",
-            icon: UsersRound,
-            to: "/planejamento/equipes",
-          },
-          { id: "veiculos", label: "Veículos", icon: Truck, to: "/planejamento/veiculos" },
-          {
-            id: "catalogos",
-            label: "Produtos, serviços e colaboradores",
-            icon: Package,
-            to: "/planejamento/catalogos",
-          },
-        ],
-      },
     ],
   },
   {
@@ -494,6 +476,24 @@ const SETORES: Setor[] = [
             icon: Calculator,
             to: "/custos-orcamento",
             gestorOnly: true,
+          },
+        ],
+      },
+      {
+        titulo: "Cadastros da produção",
+        itens: [
+          {
+            id: "equipes-planejamento",
+            label: "Equipes de planejamento",
+            icon: UsersRound,
+            to: "/planejamento/equipes",
+          },
+          { id: "veiculos", label: "Veículos", icon: Truck, to: "/planejamento/veiculos" },
+          {
+            id: "catalogos",
+            label: "Produtos, serviços e colaboradores",
+            icon: Package,
+            to: "/planejamento/catalogos",
           },
         ],
       },
