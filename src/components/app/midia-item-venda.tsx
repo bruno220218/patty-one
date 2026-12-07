@@ -207,7 +207,11 @@ export function MidiaItemVenda({
             Escolha as bi-semanas. Vermelho: ocupado por outro pedido (não dá). Amarelo: reservado
             por outra proposta (pode, mas quem virar pedido primeiro fica com o ponto).
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label={`Bi-semanas do item ${indice + 1}`}
+            className="flex flex-wrap gap-1.5"
+          >
             {ofertas.map((b) => {
               const codigo = codigoBissemana(b);
               const o = mapa.get(codigo);
@@ -219,6 +223,10 @@ export function MidiaItemVenda({
                   type="button"
                   disabled={disabled || (ocupada && !sel)}
                   title={o ? `${o.status}: ${o.quem.join(" · ")}` : "Livre"}
+                  // Screen readers hear which bi-week it is, not only its situation.
+                  aria-label={`B${b.codigoSige}, ${diaMes(b.inicio)} a ${diaMes(b.fim)}, ${
+                    o ? `${o.status.toLowerCase()}: ${o.quem.join(" · ")}` : "livre"
+                  }`}
                   aria-pressed={sel}
                   onClick={() => alternarBissemana(codigo)}
                   className={cn(
