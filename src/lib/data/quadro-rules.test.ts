@@ -2,6 +2,12 @@ import { linkDoMapa, mensagemDoLink } from "./link-equipe";
 import { describe, expect, it } from "vitest";
 import {
   avisosDaProgramacao,
+  equipesDoTipo,
+  filtrarItensAProgramar,
+  filtrarServicosProgramacao,
+  FILTROS_PROGRAMACAO_PADRAO,
+  setorExterno,
+  temFiltroProgramacao,
   gruposDoLink,
   diasDoQuadro,
   itensAProgramar,
@@ -251,5 +257,104 @@ describe("avisosDaProgramacao", () => {
         hoje,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("filtros da Programação", () => {
+  const hoje = "2026-12-07";
+  const srv = (id: string, setor: string, status = "Programado", extra = {}) => ({
+    id,
+    setor,
+    cliente: "Cliente " + id,
+    servico: "Lona",
+    local: "",
+    equipeNome: "",
+    liderNome: "",
+    ordemNumero: null as number | null,
+    status,
+    ...extra,
+  });
+  const servicos = [
+    srv("a", "Externa", "Programado", { cliente: "Unileste", ordemNumero: 42 }),
+    srv("b", "Corte", "Concluído", { servico: "Fachada ACM" }),
+    srv("c", "Produção", "Em andamento", { local: "Rua São José, Ipatinga" }),
+  ];
+  const prazos = { a: "2026-12-05", b: "2026-12-01", c: "2026-12-20" };
+  const f = (x: Partial<typeof FILTROS_PROGRAMACAO_PADRAO>) => ({
+    ...FILTROS_PROGRAMACAO_PADRAO,
+    ...x,
+  });
+  const ids = (l: { id: string }[]) => l.map((s) => s.id).join(",");
+
+  it("interna × externa pelo setor Externa", () => {
+    expect(setorExterno("Externa")).toBe(true);
+    expect(setorExterno(" externo ")).toBe(true);
+    expect(setorExterno("Projetos especiais")).toBe(false);
+    expect(ids(filtrarServicosProgramacao(servicos, f({ tipo: "externa" }), prazos, hoje))).toBe(
+      "a",
+    );
+    expect(ids(filtrarServicosProgramacao(servicos, f({ tipo: "interna" }), prazos, hoje))).toBe(
+      "b,c",
+    );
+    expect(equipesDoTipo([{ setor: "Externa" }, { setor: "Corte" }], "interna")).toEqual([
+      { setor: "Corte" },
+    ]);
+  });
+
+  it("busca sem acento em cliente, serviço, local e OP", () => {
+    expect(ids(filtrarServicosProgramacao(servicos, f({ busca: "unileste" }), prazos, hoje))).toBe(
+      "a",
+    );
+    expect(ids(filtrarServicosProgramacao(servicos, f({ busca: "op 42" }), prazos, hoje))).toBe(
+      "a",
+    );
+    expect(ids(filtrarServicosProgramacao(servicos, f({ busca: "acm" }), prazos, hoje))).toBe("b");
+    expect(ids(filtrarServicosProgramacao(servicos, f({ busca: "sao jose" }), prazos, hoje))).toBe(
+      "c",
+    );
+  });
+
+  it("prazo e situação", () => {
+    // atrasado concluído não conta como atrasado
+    expect(ids(filtrarServicosProgramacao(servicos, f({ prazo: "atrasados" }), prazos, hoje))).toBe(
+      "a",
+    );
+    expect(ids(filtrarServicosProgramacao(servicos, f({ prazo: "30dias" }), prazos, hoje))).toBe(
+      "c",
+    );
+    expect(ids(filtrarServicosProgramacao(servicos, f({ prazo: "sem_prazo" }), {}, hoje))).toBe(
+      "a,b,c",
+    );
+    expect(
+      ids(filtrarServicosProgramacao(servicos, f({ situacao: "Concluído" }), prazos, hoje)),
+    ).toBe("b");
+    expect(temFiltroProgramacao(FILTROS_PROGRAMACAO_PADRAO)).toBe(false);
+    expect(temFiltroProgramacao(f({ tipo: "interna" }))).toBe(true);
+  });
+
+  it("a programar: externa quando tem local; situação esconde", () => {
+    const itens = [
+      {
+        rotulo: "OP 1",
+        titulo: "Unileste",
+        detalhe: "Placa",
+        local: "Av. Brasil",
+        prazo: "2026-12-01",
+      },
+      { rotulo: "Lib. 72", titulo: "WR", detalhe: "Adesivo", local: "", prazo: null },
+    ];
+    expect(
+      filtrarItensAProgramar(itens, f({ tipo: "externa" }), hoje).map((i) => i.rotulo),
+    ).toEqual(["OP 1"]);
+    expect(
+      filtrarItensAProgramar(itens, f({ tipo: "interna" }), hoje).map((i) => i.rotulo),
+    ).toEqual(["Lib. 72"]);
+    expect(
+      filtrarItensAProgramar(itens, f({ prazo: "atrasados" }), hoje).map((i) => i.rotulo),
+    ).toEqual(["OP 1"]);
+    expect(
+      filtrarItensAProgramar(itens, f({ busca: "lib. 72" }), hoje).map((i) => i.rotulo),
+    ).toEqual(["Lib. 72"]);
+    expect(filtrarItensAProgramar(itens, f({ situacao: "Programado" }), hoje)).toEqual([]);
   });
 });

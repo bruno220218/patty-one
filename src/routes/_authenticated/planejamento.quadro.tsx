@@ -40,6 +40,7 @@ import { selectClass, TOM, TOM_STATUS_PROGRAMACAO } from "@/components/app/opera
 import { useSalvarServicoVerificado } from "@/components/app/servico-verificado";
 import { EnviarEquipesDialog } from "@/components/app/enviar-equipes-dialog";
 import { ResumoDia } from "@/components/app/programacao-paineis";
+import { ProgramacaoFiltrosBar } from "@/components/app/programacao-filtros-bar";
 import { ServicoDialog as ServicoFormulario } from "@/components/app/servico-dialog";
 import { AssistentePcp } from "@/components/app/assistente-pcp";
 import { assinatura } from "@/lib/ai/assistente-pcp-client";
@@ -71,6 +72,14 @@ import {
   rotuloVeiculo,
   STATUS_PROGRAMACAO,
   validarPeriodo,
+  equipesDoTipo,
+  filtrarItensAProgramar,
+  filtrarServicosProgramacao,
+  PRAZO_FILTROS,
+  type FiltrosProgramacao,
+  type PrazoFiltro,
+  type StatusProgramacao,
+  type TipoProgramacao,
   type Equipe,
   type LiberacaoAProgramar,
   type LinhaProgramacao,
@@ -84,7 +93,18 @@ import {
 import { cn } from "@/lib/utils";
 
 type Modo = "equipes" | "pipeline" | "resumo";
-type Busca = { data: string; setor: string; modo: Modo };
+type Busca = {
+  data: string;
+  setor: string;
+  modo: Modo;
+  /** Filtros (como os de Projetos); vazios não aparecem na URL. */
+  q?: string | undefined;
+  prazo?: PrazoFiltro | undefined;
+  situacao?: string | undefined;
+  tipo?: TipoProgramacao | undefined;
+};
+
+const texto = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
 export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
   validateSearch: (s: Record<string, unknown>): Busca => ({
@@ -94,6 +114,15 @@ export const Route = createFileRoute("/_authenticated/planejamento/quadro")({
         : hojeISO(),
     setor: typeof s["setor"] === "string" ? s["setor"] : "",
     modo: s["modo"] === "pipeline" || s["modo"] === "resumo" ? s["modo"] : "equipes",
+    q: texto(s["q"]),
+    prazo:
+      PRAZO_FILTROS.includes(s["prazo"] as PrazoFiltro) && s["prazo"] !== "todos"
+        ? (s["prazo"] as PrazoFiltro)
+        : undefined,
+    situacao: STATUS_PROGRAMACAO.includes(s["situacao"] as StatusProgramacao)
+      ? (s["situacao"] as string)
+      : undefined,
+    tipo: s["tipo"] === "interna" || s["tipo"] === "externa" ? s["tipo"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -156,13 +185,50 @@ function QuadroPage() {
   const diaPadrao = search.modo === "resumo" ? search.data : dias.includes(hoje) ? hoje : inicio;
   const verResumo = (d: string) =>
     void navegar({ search: (a) => ({ ...a, modo: "resumo" as const, data: d }) });
-  const linhas = useMemo(
-    () => (dados ? montarQuadro(dados.itens, dados.recursos.equipes, dias, search.setor) : []),
-    [dados, dias, search.setor],
-  );
+  const filtros: FiltrosProgramacao = {
+    busca: search.q ?? "",
+    prazo: search.prazo ?? "todos",
+    situacao: search.situacao ?? "",
+    tipo: search.tipo ?? "todas",
+  };
+  const mudarFiltros = (f: FiltrosProgramacao) =>
+    void navegar({
+      replace: true,
+      search: (a) => ({
+        ...a,
+        q: f.busca || undefined,
+        prazo: f.prazo === "todos" ? undefined : f.prazo,
+        situacao: f.situacao || undefined,
+        tipo: f.tipo === "todas" ? undefined : f.tipo,
+      }),
+    });
   const itens = useMemo(
     () => (dados ? itensAProgramar(dados.ordensAProgramar, dados.liberacoesAProgramar) : []),
     [dados],
+  );
+  // O que aparece na tela com os filtros; salvar e arrastar continuam usando a lista completa.
+  const visiveis = useMemo(() => {
+    if (!dados) return null;
+    const f = {
+      busca: search.q ?? "",
+      prazo: search.prazo ?? "todos",
+      situacao: search.situacao ?? "",
+      tipo: search.tipo ?? "todas",
+    } satisfies FiltrosProgramacao;
+    const servicos = (l: ServicoProgramado[]) =>
+      filtrarServicosProgramacao(l, f, dados.prazos, hoje);
+    return {
+      dados: { ...dados, itens: servicos(dados.itens) },
+      semBaixa: servicos(dados.semBaixa),
+      pendencias: servicos(dados.pendencias),
+      itens: filtrarItensAProgramar(itens, f, hoje),
+      equipes: equipesDoTipo(dados.recursos.equipes, f.tipo),
+    };
+  }, [dados, itens, hoje, search.q, search.prazo, search.situacao, search.tipo]);
+  const linhas = useMemo(
+    () =>
+      visiveis ? montarQuadro(visiveis.dados.itens, visiveis.equipes, dias, search.setor) : [],
+    [visiveis, dias, search.setor],
   );
   const servicoAberto =
     aberto &&
@@ -171,19 +237,19 @@ function QuadroPage() {
       dados?.pendencias.find((s) => s.id === aberto.id));
   const avisos = useMemo(
     () =>
-      dados
+      visiveis
         ? avisosDaProgramacao(
             {
-              itens: dados.itens,
-              semBaixa: dados.semBaixa,
-              pendencias: dados.pendencias,
-              aProgramar: itens,
-              prazos: dados.prazos,
+              itens: visiveis.dados.itens,
+              semBaixa: visiveis.semBaixa,
+              pendencias: visiveis.pendencias,
+              aProgramar: visiveis.itens,
+              prazos: visiveis.dados.prazos,
             },
             hoje,
           )
         : [],
-    [dados, itens, hoje],
+    [visiveis, hoje],
   );
 
   async function programarDireto(item: Item, data: string, equipe: Equipe) {
@@ -321,6 +387,23 @@ function QuadroPage() {
           </div>
         </div>
 
+        {dados && (
+          <ProgramacaoFiltrosBar
+            filtros={filtros}
+            onChange={mudarFiltros}
+            mostrados={
+              visiveis?.dados.itens.filter(
+                (s) => dias.includes(s.data) && (!search.setor || s.setor === search.setor),
+              ).length ?? 0
+            }
+            total={
+              dados.itens.filter(
+                (s) => dias.includes(s.data) && (!search.setor || s.setor === search.setor),
+              ).length
+            }
+          />
+        )}
+
         {isPending ? (
           <CardGridSkeleton />
         ) : error ? (
@@ -347,11 +430,11 @@ function QuadroPage() {
             />
             {search.modo === "pipeline" ? (
               <Pipeline
-                dados={dados}
+                dados={visiveis?.dados ?? dados}
                 dias={dias}
                 setor={search.setor}
                 hoje={hoje}
-                itens={itens}
+                itens={visiveis?.itens ?? itens}
                 podeGerir={podeGerir}
                 onAbrir={setAberto}
                 onDia={verResumo}
@@ -368,7 +451,9 @@ function QuadroPage() {
                 dias={dias}
                 dia={dias.includes(search.data) ? search.data : (dias[0] ?? inicio)}
                 hoje={hoje}
-                itens={dados.itens.filter((s) => !search.setor || s.setor === search.setor)}
+                itens={(visiveis?.dados.itens ?? dados.itens).filter(
+                  (s) => !search.setor || s.setor === search.setor,
+                )}
                 podeMudarStatus={canExecutarOperacao(me)}
                 assistente={podeGerir}
                 onDia={verResumo}
@@ -377,7 +462,7 @@ function QuadroPage() {
               <div className="space-y-5">
                 {podeGerir && (
                   <AProgramarPainel
-                    itens={itens}
+                    itens={visiveis?.itens ?? itens}
                     hoje={hoje}
                     onProgramar={(item) =>
                       setProgramar({
