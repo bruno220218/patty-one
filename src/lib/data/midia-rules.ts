@@ -65,7 +65,7 @@ export type OcupacaoLinha = {
   bissemana: number;
   status: string;
   cliente: string | null;
-  /** 0060: marked by hand or coming from a sale (then it changes only through the sale). */
+  /** 0065: marked by hand or coming from a sale (then it changes only through the sale). */
   origem?: "manual" | "venda";
   vendaId?: string | null;
   vendaTipo?: "proposta" | "pedido" | null;
@@ -74,7 +74,7 @@ export type OcupacaoLinha = {
   outras?: number;
 };
 
-/** One sale on a registered point (view v_ocupacao_vendas, 0060), one row per bi-week touched. */
+/** One sale on a registered point (view v_ocupacao_vendas, 0065), one row per bi-week touched. */
 export type OcupacaoVenda = {
   itemId: string;
   vendaId: string;
@@ -247,6 +247,9 @@ export type PontoForm = {
   iluminado: boolean;
   status: StatusPonto;
   observacao: string;
+  proprietario: string;
+  tamanhoImpressao: string;
+  estrutura: string;
 };
 
 /** First problem that blocks saving, or null. */
@@ -267,4 +270,137 @@ export function validarPonto(f: PontoForm): string | null {
 /** Google Maps link for a point (opens the app on phones). */
 export function linkMapa(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+}
+
+// ---------- Importação dos pontos do SIGE (planilha de produtos) ----------
+
+export type PontoSige = {
+  codigo: string;
+  codigo_sige: string;
+  id_sige: string;
+  tipo: string;
+  nome: string;
+  endereco: string;
+  referencia: string;
+  bairro: string;
+  cidade: string;
+  largura: number | null;
+  altura: number | null;
+  proprietario: string;
+  tamanho_impressao: string;
+  estrutura: string;
+};
+
+/** SIGE type names → the names already in tipos_midia; others become sentence case. */
+const TIPOS_SIGE: Record<string, string> = {
+  OUTDOOR: "Outdoor",
+  "FRONT LIGHT": "Front-light",
+  EMPENA: "Empena",
+  "PAINEL ELETRONICO RGB": "Painel de LED",
+  "MIDIA AEROPORTUARIA": "Mídia aeroportuária",
+  "PAINEL ELETRONICO": "Painel de LED",
+};
+
+const limpar = (s: string | undefined) => (s ?? "").replace(/\u00a0/g, " ").trim();
+const chaveCabecalho = (s: string) =>
+  limpar(s)
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+
+export function tipoDoSige(tipo: string): string {
+  const t = limpar(tipo).toUpperCase();
+  if (TIPOS_SIGE[t]) return TIPOS_SIGE[t];
+  const minusc = t.toLowerCase();
+  return minusc.charAt(0).toUpperCase() + minusc.slice(1);
+}
+
+/** "9,00 x 3,00 m" → [9, 3]; empty or zero → nulls. */
+export function medidasDoSige(lxa: string): [number | null, number | null] {
+  const m = /([\d.,]+)\s*x\s*([\d.,]+)/i.exec(limpar(lxa));
+  if (!m) return [null, null];
+  const num = (s: string) => {
+    const n = Number(s.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  return [num(m[1] ?? ""), num(m[2] ?? "")];
+}
+
+/**
+ * "ENDEREÇO / REFERÊNCIA / BAIRRO / CIDADE" (the reference may itself contain " / ") →
+ * its parts; "*** SEM IMAGEM ***" or empty → no address.
+ */
+export function localDoSige(local: string): {
+  endereco: string;
+  referencia: string;
+  bairro: string;
+  cidade: string;
+} {
+  const l = limpar(local);
+  if (!l || l.includes("SEM IMAGEM"))
+    return { endereco: "", referencia: "", bairro: "", cidade: "" };
+  const partes = l.split(" / ").map((p) => p.trim());
+  if (partes.length < 4)
+    return { endereco: partes.join(" / "), referencia: "", bairro: "", cidade: "" };
+  return {
+    endereco: partes[0] ?? "",
+    referencia: partes.slice(1, -2).join(" / "),
+    bairro: partes[partes.length - 2] ?? "",
+    cidade: partes[partes.length - 1] ?? "",
+  };
+}
+
+/**
+ * Rows of the SIGE "produtos" sheet (header: #, Código, #, Tipo, Local, Proprietário, LxA, Tam.,
+ * Impressão, Estrutura, Iluminação…) → points to import. The code loses the SIGE "#R" mark (the
+ * original stays in codigo_sige). Rows without code or type are skipped; a repeated code keeps
+ * the last row.
+ */
+export function prepararPontosSige(linhas: string[][]): PontoSige[] {
+  const cab = (linhas[0] ?? []).map(chaveCabecalho);
+  const col = (nome: string) => cab.indexOf(nome);
+  const iCodigo = col("codigo");
+  const iTipo = col("tipo");
+  if (iCodigo < 0 || iTipo < 0) {
+    throw new Error(
+      "A planilha precisa das colunas Código e Tipo (exportação de produtos do SIGE).",
+    );
+  }
+  const iId = cab.findIndex((c, i) => c === "" && i < iCodigo);
+  const iLocal = col("local");
+  const iProp = col("proprietario");
+  const iLxa = col("lxa");
+  const iImp = col("impressao");
+  const iEst = col("estrutura");
+  const pega = (l: string[], i: number) => (i < 0 ? "" : limpar(l[i]));
+
+  const porCodigo = new Map<string, PontoSige>();
+  for (const l of linhas.slice(1)) {
+    const codigoSige = pega(l, iCodigo);
+    const codigo = codigoSige.replace(/#R$/i, "").trim();
+    const tipoSige = pega(l, iTipo);
+    if (!codigo || !tipoSige) continue;
+    const tipo = tipoDoSige(tipoSige);
+    const local = localDoSige(pega(l, iLocal));
+    const [largura, altura] = medidasDoSige(pega(l, iLxa));
+    const impressao = pega(l, iImp);
+    const nome = local.endereco
+      ? [local.endereco, local.referencia].filter(Boolean).join(" - ")
+      : `${tipo} ${codigo}`;
+    porCodigo.set(codigo, {
+      codigo,
+      codigo_sige: codigoSige,
+      id_sige: iId >= 0 ? pega(l, iId) : "",
+      tipo,
+      nome,
+      ...local,
+      largura,
+      altura,
+      proprietario: pega(l, iProp),
+      tamanho_impressao: /^(0[.,]00\s*x\s*0[.,]00\s*)?m?$/i.test(impressao) ? "" : impressao,
+      estrutura: pega(l, iEst),
+    });
+  }
+  return [...porCodigo.values()];
 }

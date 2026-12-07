@@ -24,14 +24,14 @@ const PASTAS = {
 
 const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
-const limpa = (s: string) =>
+export const limpa = (s: string) =>
   s
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
 
-async function assinar(segredo: string, payload: string): Promise<string> {
+export async function assinar(segredo: string, payload: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",

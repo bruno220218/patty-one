@@ -49,7 +49,7 @@ export interface VendaItem {
   categoria: CategoriaItem;
   descricao: string;
   ponto: string | null;
-  /** Registered point and Outdoor bi-weeks (ano*100+número), 0060; null on old items. */
+  /** Registered point and Outdoor bi-weeks (ano*100+número), 0065; null on old items. */
   pontoId: string | null;
   bissemanas: number[] | null;
   periodoInicio: string | null;
@@ -329,7 +329,7 @@ export const comercialRepository = {
           categoria: i.categoria,
           descricao: i.descricao,
           ponto: midia ? i.ponto : "",
-          // Only sent when there is a registered point (before 0060 the keys are ignored).
+          // Only sent when there is a registered point (before 0065 the keys are ignored).
           ...(midia && i.pontoId
             ? { ponto_id: i.pontoId, bissemanas: i.bissemanas?.length ? i.bissemanas : null }
             : {}),

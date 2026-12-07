@@ -61,9 +61,9 @@ export type ItemForm = {
   categoria: CategoriaItem;
   descricao: string;
   ponto: string;
-  /** Registered point (0060); with it the sale marks the occupancy. */
+  /** Registered point (0065); with it the sale marks the occupancy. */
   pontoId?: string | null;
-  /** Outdoor: chosen bi-weeks as ano*100+número (0060); the dates come from the calendar. */
+  /** Outdoor: chosen bi-weeks as ano*100+número (0065); the dates come from the calendar. */
   bissemanas?: number[] | null;
   periodoInicio: string;
   periodoFim: string;
@@ -249,4 +249,105 @@ export function prepararHistoricoSige(
 /** Latest date the PCP set in "Solicitar prazo" (the liberação's data de entrega), or null. */
 export function ultimoPrazo(prazos: { status: string; prazo: string | null }[]): string | null {
   return prazos.filter((p) => p.status === "respondido" && p.prazo).at(-1)?.prazo ?? null;
+}
+
+/** The list of sellers, keeping a name already saved that is no longer on it. */
+export function opcoesVendedor(lista: string[], atual: string): string[] {
+  // Exact match: the select only shows a value that equals one of its options.
+  if (!atual || lista.includes(atual)) return lista;
+  return [atual, ...lista];
+}
+
+// ---------- Item Mídia OOH: produto (tipo de mídia) e bi-semana ----------
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/** The product (tipo de mídia) the item's description starts with, or "" (longest name wins). */
+export function produtoDoItem(descricao: string, produtos: readonly string[]): string {
+  const d = semAcento(descricao);
+  return (
+    [...produtos]
+      .sort((a, b) => b.length - a.length)
+      .find((p) => {
+        const n = semAcento(p);
+        return n !== "" && (d === n || d.startsWith(`${n} `) || d.startsWith(`${n}-`));
+      }) ?? ""
+  );
+}
+
+/**
+ * The description after picking a product: the product replaces the one it started with; any
+ * other text the seller typed is kept after " - ".
+ */
+export function descricaoComProduto(
+  descricao: string,
+  produto: string,
+  produtos: readonly string[],
+): string {
+  const atual = produtoDoItem(descricao, produtos);
+  const resto = (atual ? descricao.trim().slice(atual.length) : descricao)
+    .trim()
+    .replace(/^-\s*/, "")
+    .trim();
+  if (!produto) return resto;
+  return resto ? `${produto} - ${resto}` : produto;
+}
+
+/** Outdoor is sold by bi-semana. */
+export const produtoPorBissemana = (produto: string) => semAcento(produto).includes("outdoor");
+
+type Bissemana = { ano: number; numero: number; codigoSige: number; inicio: string; fim: string };
+
+/** "02/27 · 28/12 a 10/01", like the Patty calendar. */
+export function rotuloBissemanaVenda(b: Bissemana): string {
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  return `${String(b.codigoSige).padStart(2, "0")}/${String(b.ano).slice(-2)} · ${dm(b.inicio)} a ${dm(b.fim)}`;
+}
+
+/** The bi-semana whose period is exactly the item's, if any. */
+export function bissemanaDoPeriodo<T extends Bissemana>(
+  calendario: readonly T[],
+  inicio: string,
+  fim: string,
+): T | undefined {
+  return calendario.find((b) => b.inicio === inicio && b.fim === fim);
+}
+
+/**
+ * Bi-semanas offered on a proposta/pedido item: from the current one to about a year ahead
+ * (27), plus the item's own one if it is outside that window. Oldest first.
+ */
+export function bissemanasParaVenda<T extends Bissemana>(
+  calendario: readonly T[],
+  hoje: string,
+  atual?: T,
+): T[] {
+  const ordenado = [...calendario].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const i = ordenado.findIndex((b) => b.fim >= hoje);
+  const janela = i < 0 ? [] : ordenado.slice(i, i + 27);
+  if (atual && !janela.includes(atual)) janela.push(atual);
+  return janela.sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+
+type PontoVenda = { codigo: string; nome: string; tipoNome: string; status: string };
+
+/**
+ * Points offered on a Mídia OOH item: active points of the chosen product (tipo de mídia), by
+ * code, plus the point already on the item when it is not among them.
+ */
+export function pontosParaVenda<P extends PontoVenda>(
+  pontos: readonly P[],
+  produto: string,
+  atual: string,
+): { codigo: string; rotulo: string }[] {
+  const tipo = semAcento(produto);
+  if (!tipo) return [];
+  const opcoes = pontos
+    .filter((p) => p.codigo && p.status !== "Inativo" && semAcento(p.tipoNome) === tipo)
+    .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }))
+    .map((p) => ({ codigo: p.codigo, rotulo: `${p.codigo} — ${p.nome}` }));
+  if (opcoes.length && atual.trim() && !opcoes.some((o) => o.codigo === atual)) {
+    opcoes.unshift({ codigo: atual, rotulo: atual });
+  }
+  return opcoes;
 }

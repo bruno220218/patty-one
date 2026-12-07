@@ -77,7 +77,7 @@ export async function downloadVendaPdf(v: Venda, logoUrl?: string): Promise<void
       [
         i.descricao,
         i.ponto && `Ponto: ${i.ponto}`,
-        // Outdoor (0060): the official bi-weeks (SIGE code = 2 × number).
+        // Outdoor (0065): the official bi-weeks (SIGE code = 2 × number).
         i.bissemanas?.length &&
           `Bi-semanas: ${i.bissemanas.map((c) => `B${(c % 100) * 2}/${Math.floor(c / 100)}`).join(", ")}`,
         (i.periodoInicio || i.periodoFim) &&

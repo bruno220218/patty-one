@@ -33,6 +33,8 @@ import {
   diasEmAberto,
   duplicarLinha,
   idsComAlertaPendente,
+  linhaComEquipe,
+  linhaDaLiberacao,
   linhaVazia,
   ordenarPorSetor,
   quantidadeServicosNoDia,
@@ -534,5 +536,76 @@ describe("programação: sugestões ao digitar", () => {
       }),
     ).toBe("Av. Brasil, 100, Centro, Goiânia/GO");
     expect(enderecoDoPonto({ endereco: "Rua 1", referencia: "posto" })).toBe("Rua 1 — ref.: posto");
+  });
+});
+
+describe("linhaComEquipe", () => {
+  it("takes the team's leader, helpers, first vehicle and sector", () => {
+    const l = linhaComEquipe(
+      { ...linhaVazia("2026-12-07"), setor: "Produção", veiculoId: "v0" },
+      {
+        id: "e",
+        setor: "Externa",
+        colaboradores: [{ id: "p1" }, { id: "p2" }, { id: "p3" }],
+        veiculos: [{ id: "v1" }],
+      },
+    );
+    expect(l).toMatchObject({
+      equipeId: "e",
+      liderId: "p1",
+      ajudantes: ["p2", "p3"],
+      veiculoId: "v1",
+      setor: "Externa",
+    });
+    expect(
+      linhaComEquipe(linhaVazia("2026-12-07"), {
+        id: "e",
+        setor: "",
+        colaboradores: [],
+        veiculos: [],
+      }),
+    ).toMatchObject({ liderId: "", ajudantes: [], veiculoId: "" });
+  });
+});
+
+describe("linhaDaLiberacao", () => {
+  it("fills the service from the liberação and keeps its id", () => {
+    const l = linhaDaLiberacao(
+      {
+        id: "lib",
+        numero: 45,
+        cliente: "Loja X",
+        cadastroId: null,
+        endereco: "Rua 1, 100",
+        horarioInstalacao: "após 18h",
+        observacoes: "Levar escada",
+        servicos: "Fachada ACM · Letreiro",
+      },
+      "2026-12-08",
+    );
+    expect(l).toMatchObject({
+      data: "2026-12-08",
+      liberacaoId: "lib",
+      cliente: "Loja X",
+      servico: "Fachada ACM · Letreiro",
+      local: "Rua 1, 100",
+      detalhamento: "Liberação nº 45 · Horário: após 18h · Levar escada",
+      ordemId: "",
+    });
+    expect(
+      linhaDaLiberacao(
+        {
+          id: "x",
+          numero: 7,
+          cliente: "",
+          cadastroId: "c",
+          endereco: "",
+          horarioInstalacao: "",
+          observacoes: "",
+          servicos: " ",
+        },
+        "2026-12-08",
+      ),
+    ).toMatchObject({ servico: "Liberação nº 7", cadastroId: "c", detalhamento: "Liberação nº 7" });
   });
 });

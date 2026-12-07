@@ -1,4 +1,4 @@
--- Self-checking test of migration 0060 (a venda marca a ocupação do ponto). Run it as one
+-- Self-checking test of migration 0065 (a venda marca a ocupação do ponto). Run it as one
 -- statement: it always ends with an exception "RESULT: ..." so every change is rolled back. Expected:
 -- semBis=blocked texto=OUT-T1 — Outdoor Teste periodo=t rascunho=0 enviada=Reservado outraReserva=ok pedido=Ocupado/2 converteOutra=blocked manualNoPedido=blocked manualOutra=ok bloqueiaManual=blocked frontSemData=blocked frontOcupa=1 frontSobrepoe=blocked frontDepois=ok vencida=0 cancela=Reservado converteDepois=Ocupado reabre=blocked avisos=2 deNovo=0 colagem=t
 do $$

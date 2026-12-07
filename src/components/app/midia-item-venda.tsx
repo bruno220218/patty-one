@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useCalendarioBissemanas, usePontosMidia } from "@/hooks/use-data";
+import { useCalendarioBissemanas, usePontosMidia, useTiposMidia } from "@/hooks/use-data";
 import {
   codigoBissemana,
   conflitosPorData,
+  descricaoComProduto,
   diaMes,
   hojeISO,
   midiaRepository,
@@ -23,7 +24,7 @@ const ehOutdoor = (p: PontoMidia | undefined) => p?.tipoNome.trim().toLowerCase(
 const rotuloPonto = (p: PontoMidia) => `${p.codigo ? `${p.codigo} — ` : ""}${p.nome}`;
 
 /**
- * Mídia OOH fields of a sale item (0060): the point comes from the Mapeamento cadastro; Outdoor
+ * Mídia OOH fields of a sale item (0065): the point comes from the Mapeamento cadastro; Outdoor
  * picks official bi-weeks (seeing what other sales and hand marks hold), the other types pick
  * dates. Ocupado by someone else is blocked (also in the database); Reservado only warns.
  * Old items with a free-text point keep working until a registered point is chosen.
@@ -45,6 +46,7 @@ export function MidiaItemVenda({
   const pontosQ = usePontosMidia().data;
   const pontos = useMemo(() => pontosQ ?? [], [pontosQ]);
   const calendario = useCalendarioBissemanas().data ?? [];
+  const tipos = useTiposMidia().data ?? [];
   const ponto = pontos.find((p) => p.id === item.pontoId);
   const ocupacao = useQuery({
     queryKey: ["midia", "ocupacao-ponto", item.pontoId],
@@ -71,6 +73,11 @@ export function MidiaItemVenda({
     onChange({
       pontoId: p.id,
       ponto: rotuloPonto(p),
+      // The product (the point's type) starts the description, as in the Patty proposals.
+      descricao: descricaoComProduto(item.descricao, p.tipoNome, [
+        ...tipos.map((t) => t.nome),
+        p.tipoNome,
+      ]),
       bissemanas: ehOutdoor(p) ? [] : null,
       ...(ehOutdoor(p) ? { periodoInicio: "", periodoFim: "" } : {}),
     });

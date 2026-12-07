@@ -323,6 +323,33 @@ export interface PlanejamentoPeriodo {
   recursos: Recursos;
 }
 
+/** Approved liberação with no production order and no service yet (0062). */
+export interface LiberacaoAProgramar {
+  id: string;
+  numero: number;
+  modelo: string;
+  cliente: string;
+  cadastroId: string | null;
+  endereco: string;
+  dataEntrega: string | null;
+  horarioInstalacao: string;
+  observacoes: string;
+  servicos: string;
+}
+
+export interface ProgramacaoSemana {
+  itens: ServicoProgramado[];
+  /** Open production orders with no service from today on and no current appointment. */
+  ordensAProgramar: OrdemResumo[];
+  /** Empty before migration 0062. */
+  liberacoesAProgramar: LiberacaoAProgramar[];
+  /** Past services still Programado/Em andamento (any day). */
+  semBaixa: ServicoProgramado[];
+  /** Service id → client deadline (order's data prevista or liberação's data de entrega). */
+  prazos: Record<string, string>;
+  recursos: Recursos;
+}
+
 export interface ProgramacaoDia {
   itens: ServicoProgramado[];
   pendencias: ServicoProgramado[];
@@ -667,6 +694,40 @@ async function carregarAgendamentos(
 const SERVICO_COLUNAS =
   "id, data, data_original, setor, cadastro_id, cliente, produto, servico, detalhamento, ponto_id, local, quantidade, equipe_id, lider_id, veiculo_id, ordem_id, hora_inicio, hora_fim, status, observacao, posicao, reagendamentos, conflito_confirmado";
 
+/** Client deadline of each service: its order's data prevista, else its liberação's data de entrega. */
+async function prazosDosServicos(
+  itens: ServicoProgramado[],
+  inicio: string,
+  fim: string,
+): Promise<Record<string, string>> {
+  const ordemIds = [...new Set(itens.map((s) => s.ordemId).filter((id): id is string => !!id))];
+  const [ordens, comLiberacao] = await Promise.all([
+    rowsEmLotes(ordemIds, (lote) =>
+      db.from("ordens_producao").select("id, data_prevista").in("id", lote),
+    ),
+    // liberacao_id exists from 0062 on; before it there is simply no liberação deadline.
+    rows(
+      db
+        .from("programacao_servicos")
+        .select("id, liberacoes(data_entrega)")
+        .gte("data", inicio)
+        .lte("data", fim)
+        .not("liberacao_id", "is", null),
+    ).catch(() => [] as Row[]),
+  ]);
+  const prevista = new Map(ordens.map((o) => [txt(o["id"]), txtOuNull(o["data_prevista"])]));
+  const prazos: Record<string, string> = {};
+  for (const r of comLiberacao) {
+    const lib = r["liberacoes"] as { data_entrega?: string | null } | null;
+    if (lib?.data_entrega) prazos[txt(r["id"])] = lib.data_entrega;
+  }
+  for (const s of itens) {
+    const p = s.ordemId ? prevista.get(s.ordemId) : null;
+    if (p) prazos[s.id] = p;
+  }
+  return prazos;
+}
+
 async function carregarServicos(
   query: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>,
   recursos: Recursos,
@@ -861,6 +922,7 @@ const linhaParaDb = (l: LinhaProgramacao, posicao: number) => ({
   ajudantes: l.ajudantes,
   veiculo_id: l.veiculoId,
   ordem_id: l.ordemId,
+  liberacao_id: l.liberacaoId ?? "",
   hora_inicio: l.horaInicio,
   hora_fim: l.horaFim,
   status: l.status,
@@ -873,6 +935,27 @@ const RESULTADO_EXCLUSAO: Record<string, string> = {
   desativado: "Já tinha histórico: foi desativado e saiu das listas.",
   excluido: "Excluído.",
 };
+
+/** Approved liberações still to programme; [] while migration 0062 isn't applied. */
+async function liberacoesAProgramar(): Promise<LiberacaoAProgramar[]> {
+  const { data, error } = await db.rpc("liberacoes_a_programar");
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return [];
+    throw dbError(error);
+  }
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: txt(r["id"]),
+    numero: num(r["numero"]),
+    modelo: txt(r["modelo"]),
+    cliente: txt(r["cliente"]),
+    cadastroId: txtOuNull(r["cadastro_id"]),
+    endereco: txt(r["endereco"]),
+    dataEntrega: txtOuNull(r["data_entrega"]),
+    horarioInstalacao: txt(r["horario_instalacao"]),
+    observacoes: txt(r["observacoes"]),
+    servicos: txt(r["servicos"]),
+  }));
+}
 
 // ---------- Repositório ----------
 
@@ -1371,6 +1454,86 @@ export const operacaoRepository = {
     };
   },
 
+  /** Services from `inicio` to `fim` and the orders still to programme (Quadro da semana). */
+  async programacaoSemana(inicio: string, fim: string): Promise<ProgramacaoSemana> {
+    const recursos = await carregarRecursos();
+    const hoje = hojeISO();
+    const [itens, abertas, comServico, comAgenda, liberacoes, semBaixa] = await Promise.all([
+      carregarServicos(
+        db
+          .from("programacao_servicos")
+          .select(SERVICO_COLUNAS)
+          .gte("data", inicio)
+          .lte("data", fim)
+          .order("data")
+          .order("posicao")
+          .limit(3000),
+        recursos,
+        false,
+      ),
+      carregarOrdens(
+        db
+          .from("ordens_producao")
+          .select(ORDEM_COLUNAS)
+          .not("status", "in", ORDENS_FORA_DO_PLANEJAMENTO)
+          .order("numero", { ascending: false })
+          .limit(300),
+        recursos,
+      ),
+      rows(
+        db
+          .from("programacao_servicos")
+          .select("ordem_id")
+          .gte("data", hoje)
+          .not("ordem_id", "is", null),
+      ),
+      rows(
+        db
+          .from("planejamento_agendamentos")
+          .select("ordem_id")
+          .gte("data_fim", hoje)
+          .not("ordem_id", "is", null),
+      ),
+      liberacoesAProgramar(),
+      carregarServicos(
+        db
+          .from("programacao_servicos")
+          .select(SERVICO_COLUNAS)
+          .lt("data", hoje)
+          .in("status", ["Programado", "Em andamento"])
+          .order("data")
+          .limit(500),
+        recursos,
+        false,
+      ),
+    ]);
+    return {
+      itens,
+      semBaixa,
+      prazos: await prazosDosServicos(itens, inicio, fim),
+      liberacoesAProgramar: liberacoes,
+      ordensAProgramar: ordensSemProgramacao(
+        abertas,
+        [...comServico, ...comAgenda].map((r) => txt(r["ordem_id"])),
+      ).sort((a, b) => (a.dataPrevista ?? "9999").localeCompare(b.dataPrevista ?? "9999")),
+      recursos,
+    };
+  },
+
+  /** "Já foi feita": takes an approved liberação out of "A programar" (0063); `desfazer` brings it back. */
+  async dispensarLiberacao(id: string, desfazer = false): Promise<void> {
+    const { error } = await db.rpc("dispensar_liberacao_programacao", {
+      _liberacao: id,
+      _desfazer: desfazer,
+    });
+    if (error) {
+      if (error.code === "PGRST202" || error.code === "42883") {
+        throw new Error("Rode a migração 0063 no Supabase para usar o botão Já foi feita.");
+      }
+      throw dbError(error);
+    }
+  },
+
   /** Saves the grid (in order) and deletes the removed rows. Returns how many were saved. */
   async salvarProgramacao(linhas: LinhaProgramacao[], excluir: string[]): Promise<number> {
     const { data, error } = await db.rpc("salvar_programacao_lote", {
@@ -1428,6 +1591,15 @@ export const operacaoRepository = {
       throw dbError(error);
     }
     return txt((data as Row)["id"]);
+  },
+
+  /** Saves these services, each with its own position (new ones without id, moved ones with). */
+  async salvarServicos(itens: [LinhaProgramacao, number][]): Promise<void> {
+    const { error } = await db.rpc("salvar_programacao_lote", {
+      linhas: itens.map(([l, posicao]) => linhaParaDb(l, posicao)),
+      excluir: [],
+    });
+    if (error) throw dbError(error);
   },
 
   /** Moves one service (same id and links) to another date/team. */

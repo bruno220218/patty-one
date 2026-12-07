@@ -552,54 +552,46 @@ export function ServicoDialog({
                 />
               </Campo>
             </div>
-            {!editando && (
-              <div className="space-y-3 rounded-lg bg-muted/50 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <Checkbox
-                    checked={variosDias}
-                    onCheckedChange={(v) => setVariosDias(v === true)}
-                  />
-                  <CalendarRange className="size-4" />
-                  Serviço de vários dias
-                </label>
-                {variosDias && (
-                  <>
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <Campo label="Até *">
-                        <Input
-                          aria-label="Até"
-                          type="date"
-                          min={l.data}
-                          value={ate}
-                          onChange={(e) => setAte(e.target.value)}
-                        />
-                      </Campo>
-                      <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                        <Checkbox checked={sabado} onCheckedChange={(v) => setSabado(v === true)} />
-                        Incluir sábados
-                      </label>
-                      <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                        <Checkbox
-                          checked={domingo}
-                          onCheckedChange={(v) => setDomingo(v === true)}
-                        />
-                        Incluir domingos
-                      </label>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {ate
-                        ? `Vai aparecer em ${datas.length} dia(s): ${datas
-                            .slice(0, 6)
-                            .map((d) => dataCurtaBR(d).slice(0, 5))
-                            .join(
-                              ", ",
-                            )}${datas.length > 6 ? "…" : ""}. Cada dia recebe a sua baixa.`
+            <div className="space-y-3 rounded-lg bg-muted/50 p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <Checkbox checked={variosDias} onCheckedChange={(v) => setVariosDias(v === true)} />
+                <CalendarRange className="size-4" />
+                {editando ? "Repetir nos próximos dias (de / até)" : "Serviço de vários dias"}
+              </label>
+              {variosDias && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Campo label="Até *">
+                      <Input
+                        aria-label="Até"
+                        type="date"
+                        min={l.data}
+                        value={ate}
+                        onChange={(e) => setAte(e.target.value)}
+                      />
+                    </Campo>
+                    <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                      <Checkbox checked={sabado} onCheckedChange={(v) => setSabado(v === true)} />
+                      Incluir sábados
+                    </label>
+                    <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                      <Checkbox checked={domingo} onCheckedChange={(v) => setDomingo(v === true)} />
+                      Incluir domingos
+                    </label>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {ate
+                      ? `Vai aparecer em ${datas.length} dia(s): ${datas
+                          .slice(0, 6)
+                          .map((d) => dataCurtaBR(d).slice(0, 5))
+                          .join(", ")}${datas.length > 6 ? "…" : ""}. Cada dia recebe a sua baixa.`
+                      : editando
+                        ? "Escolha até quando. Este serviço fica no primeiro dia e é copiado para os outros, cada um com a sua baixa."
                         : "Escolha até quando. Cada dia vira um serviço com a sua própria baixa."}
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
+                  </p>
+                </>
+              )}
+            </div>
           </Secao>
 
           <Secao

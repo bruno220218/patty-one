@@ -1,0 +1,324 @@
+/**
+ * Quadro da semana (Programação): teams × days with the programmed services, and the deadline
+ * label of the orders still to programme. Pure functions, tested in quadro-rules.test.ts.
+ */
+import { adicionarDias, inicioDaSemana } from "./planejamento-rules";
+
+type ServicoQuadro = {
+  data: string;
+  setor: string;
+  equipeId: string | null;
+  equipeNome: string;
+  horaInicio: string | null;
+  posicao: number;
+};
+type EquipeQuadro = { id: string; nome: string; setor: string; ativo: boolean };
+
+export type LinhaQuadro<S> = {
+  /** Team id, or "" for the services without a team. */
+  equipeId: string;
+  titulo: string;
+  setor: string;
+  dias: Record<string, S[]>;
+  total: number;
+};
+
+/** Monday to Saturday of the week of `data`; Sunday only when something is on it. */
+export function diasDoQuadro(data: string, servicos: { data: string }[] = []): string[] {
+  const inicio = inicioDaSemana(data);
+  const dias = Array.from({ length: 7 }, (_, i) => adicionarDias(inicio, i));
+  const domingo = dias[6]!;
+  return servicos.some((s) => s.data === domingo) ? dias : dias.slice(0, 6);
+}
+
+const porHorario = (a: ServicoQuadro, b: ServicoQuadro) =>
+  (a.horaInicio ?? "99").localeCompare(b.horaInicio ?? "99") || a.posicao - b.posicao;
+
+/**
+ * One row per team of the sector (active ones, plus any other team that has a service in the
+ * week) and a last "Sem equipe" row when some service has no team. Empty `setor` = every sector.
+ */
+export function montarQuadro<S extends ServicoQuadro>(
+  servicos: readonly S[],
+  equipes: readonly EquipeQuadro[],
+  dias: readonly string[],
+  setor: string,
+): LinhaQuadro<S>[] {
+  const naSemana = servicos.filter((s) => dias.includes(s.data) && (!setor || s.setor === setor));
+  const linhas = new Map<string, LinhaQuadro<S>>();
+  const vazia = (equipeId: string, titulo: string, set: string): LinhaQuadro<S> => ({
+    equipeId,
+    titulo,
+    setor: set,
+    dias: Object.fromEntries(dias.map((d) => [d, [] as S[]])),
+    total: 0,
+  });
+  for (const e of equipes) {
+    if (e.ativo && (!setor || e.setor === setor)) linhas.set(e.id, vazia(e.id, e.nome, e.setor));
+  }
+  for (const s of naSemana) {
+    const chave = s.equipeId ?? "";
+    if (!linhas.has(chave)) {
+      const eq = equipes.find((e) => e.id === chave);
+      linhas.set(
+        chave,
+        chave
+          ? vazia(chave, eq?.nome ?? (s.equipeNome || "Equipe"), eq?.setor ?? s.setor)
+          : vazia("", "Sem equipe", ""),
+      );
+    }
+    const linha = linhas.get(chave)!;
+    linha.dias[s.data]!.push(s);
+    linha.total++;
+  }
+  for (const l of linhas.values()) for (const d of dias) l.dias[d]!.sort(porHorario);
+  return [...linhas.values()].sort(
+    (a, b) =>
+      Number(a.equipeId === "") - Number(b.equipeId === "") ||
+      a.setor.localeCompare(b.setor, "pt-BR") ||
+      a.titulo.localeCompare(b.titulo, "pt-BR"),
+  );
+}
+
+export type PrazoOrdem = { tom: "perigo" | "aviso" | "neutro"; texto: string };
+
+/** Deadline label of an order to programme: late, due soon or just the date. */
+export function prazoDaOrdem(dataPrevista: string | null, hoje: string): PrazoOrdem {
+  if (!dataPrevista) return { tom: "neutro", texto: "Sem prazo" };
+  const dias = Math.round(
+    (Date.parse(`${dataPrevista}T00:00:00Z`) - Date.parse(`${hoje}T00:00:00Z`)) / 86_400_000,
+  );
+  const [, m, d] = dataPrevista.split("-");
+  if (dias < 0)
+    return { tom: "perigo", texto: `Atrasada ${-dias} ${dias === -1 ? "dia" : "dias"}` };
+  if (dias === 0) return { tom: "aviso", texto: "Prazo hoje" };
+  if (dias <= 2)
+    return { tom: "aviso", texto: dias === 1 ? "Prazo amanhã" : `Prazo em ${dias} dias` };
+  return { tom: "neutro", texto: `Prazo ${d}/${m}` };
+}
+
+/** "seg 07/12" */
+export function rotuloDiaQuadro(iso: string): string {
+  const nomes = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const dia = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return `${nomes[dia]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+type OrdemParaProgramar = {
+  id: string;
+  numero: number;
+  descricao: string;
+  dataPrevista: string | null;
+  clienteNome: string;
+  servicoNome: string;
+  localInstalacao: string;
+};
+type LiberacaoParaProgramar = {
+  id: string;
+  numero: number;
+  cliente: string;
+  endereco: string;
+  dataEntrega: string | null;
+  servicos: string;
+};
+
+export type ItemAProgramar<O, L> = {
+  /** "ordem:<id>" or "liberacao:<id>". */
+  chave: string;
+  rotulo: string;
+  titulo: string;
+  detalhe: string;
+  local: string;
+  prazo: string | null;
+} & ({ tipo: "ordem"; ordem: O } | { tipo: "liberacao"; liberacao: L });
+
+/** Orders and approved liberações still to programme, by deadline (none last). */
+export function itensAProgramar<O extends OrdemParaProgramar, L extends LiberacaoParaProgramar>(
+  ordens: readonly O[],
+  liberacoes: readonly L[],
+): ItemAProgramar<O, L>[] {
+  const itens: ItemAProgramar<O, L>[] = [
+    ...ordens.map((o) => ({
+      chave: `ordem:${o.id}`,
+      rotulo: `OP ${o.numero}`,
+      titulo: o.clienteNome || o.descricao,
+      detalhe: o.servicoNome || o.descricao,
+      local: o.localInstalacao,
+      prazo: o.dataPrevista,
+      tipo: "ordem" as const,
+      ordem: o,
+    })),
+    ...liberacoes.map((l) => ({
+      chave: `liberacao:${l.id}`,
+      rotulo: `Lib. ${l.numero}`,
+      titulo: l.cliente || `Liberação nº ${l.numero}`,
+      detalhe: l.servicos,
+      local: l.endereco,
+      prazo: l.dataEntrega,
+      tipo: "liberacao" as const,
+      liberacao: l,
+    })),
+  ];
+  return itens.sort(
+    (a, b) =>
+      (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999") ||
+      a.rotulo.localeCompare(b.rotulo, "pt-BR", { numeric: true }),
+  );
+}
+
+/** Drop target ids: "dia|<date>" (pipeline column) or "celula|<date>|<team id>" (team grid). */
+export function lerAlvo(alvo: string): { data: string; equipeId: string | null } | null {
+  const [tipo, data, equipeId] = alvo.split("|");
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  if (tipo === "dia") return { data, equipeId: null };
+  if (tipo === "celula") return { data, equipeId: equipeId ?? "" };
+  return null;
+}
+
+export type GrupoDoLink = {
+  /** "equipe:<id>" or "lider:<id>". */
+  chave: string;
+  equipeId?: string;
+  liderId?: string;
+  titulo: string;
+  setor: string;
+  qtd: number;
+};
+
+/**
+ * Who gets a link on a day: each team with services that day, and each leader programmed
+ * without a team. Services with neither are counted apart (nobody to send them to).
+ */
+export function gruposDoLink(
+  servicos: {
+    data: string;
+    setor: string;
+    equipeId: string | null;
+    equipeNome: string;
+    liderId: string | null;
+    liderNome: string;
+  }[],
+  data: string,
+): { grupos: GrupoDoLink[]; semEquipe: number } {
+  const grupos = new Map<string, GrupoDoLink>();
+  let semEquipe = 0;
+  for (const s of servicos) {
+    if (s.data !== data) continue;
+    const chave = s.equipeId ? `equipe:${s.equipeId}` : s.liderId ? `lider:${s.liderId}` : "";
+    if (!chave) {
+      semEquipe++;
+      continue;
+    }
+    const g = grupos.get(chave);
+    if (g) {
+      g.qtd++;
+      continue;
+    }
+    grupos.set(chave, {
+      chave,
+      ...(s.equipeId ? { equipeId: s.equipeId } : { liderId: s.liderId! }),
+      titulo: s.equipeId ? s.equipeNome || "Equipe" : s.liderNome || "Líder",
+      setor: s.setor,
+      qtd: 1,
+    });
+  }
+  return {
+    grupos: [...grupos.values()].sort(
+      (a, b) => a.setor.localeCompare(b.setor) || a.titulo.localeCompare(b.titulo),
+    ),
+    semEquipe,
+  };
+}
+
+type ServicoParaAviso = {
+  id: string;
+  data: string;
+  status: string;
+  equipeId: string | null;
+  liderId: string | null;
+};
+
+export type AvisoProgramacao<S, I> = {
+  id: "sem_baixa" | "depois_do_prazo" | "sem_equipe" | "vencido_sem_data" | "vencendo_sem_data";
+  tom: "perigo" | "aviso";
+  titulo: string;
+  detalhe: string;
+  servicos: S[];
+  itens: I[];
+};
+
+const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
+const diasEntre = (de: string, ate: string) =>
+  Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * What needs the PCP's attention: past services still without baixa, services programmed
+ * after the client's deadline (`prazos`: service id → order/liberação deadline), upcoming
+ * services with no team, and orders/liberações with no date whose deadline passed or is
+ * within 2 days. Only non-empty notices, worst first.
+ */
+export function avisosDaProgramacao<S extends ServicoParaAviso, I extends { prazo: string | null }>(
+  entrada: {
+    itens: readonly S[];
+    semBaixa: readonly S[];
+    aProgramar: readonly I[];
+    prazos: Readonly<Record<string, string>>;
+  },
+  hoje: string,
+): AvisoProgramacao<S, I>[] {
+  const abertos = (s: S) => s.status !== "Concluído" && s.status !== "Não realizado";
+  const futuros = entrada.itens.filter((s) => s.data >= hoje && abertos(s));
+  const semBaixa = [...entrada.semBaixa].sort((a, b) => a.data.localeCompare(b.data));
+  const depois = futuros.filter((s) => {
+    const p = entrada.prazos[s.id];
+    return p !== undefined && p < s.data;
+  });
+  const semEquipe = futuros.filter((s) => !s.equipeId && !s.liderId);
+  const vencidos = entrada.aProgramar.filter((i) => i.prazo !== null && i.prazo < hoje);
+  const vencendo = entrada.aProgramar.filter(
+    (i) => i.prazo !== null && i.prazo >= hoje && diasEntre(hoje, i.prazo) <= 2,
+  );
+  const avisos: AvisoProgramacao<S, I>[] = [
+    {
+      id: "sem_baixa",
+      tom: "perigo",
+      titulo: `${semBaixa.length} ${plural(semBaixa.length, "serviço sem baixa", "serviços sem baixa")}`,
+      detalhe: "Dias que já passaram e o serviço ainda está Programado ou Em andamento.",
+      servicos: semBaixa,
+      itens: [],
+    },
+    {
+      id: "depois_do_prazo",
+      tom: "perigo",
+      titulo: `${depois.length} ${plural(depois.length, "serviço marcado", "serviços marcados")} depois do prazo do cliente`,
+      detalhe: "A data programada passa da entrega prevista na ordem ou na liberação.",
+      servicos: depois,
+      itens: [],
+    },
+    {
+      id: "vencido_sem_data",
+      tom: "perigo",
+      titulo: `${vencidos.length} ${plural(vencidos.length, "pedido", "pedidos")} com prazo vencido e sem data`,
+      detalhe: "Ordens e liberações aprovadas que passaram da entrega e não foram programadas.",
+      servicos: [],
+      itens: vencidos,
+    },
+    {
+      id: "vencendo_sem_data",
+      tom: "aviso",
+      titulo: `${vencendo.length} ${plural(vencendo.length, "pedido vence", "pedidos vencem")} em até 2 dias sem data`,
+      detalhe: "Programe logo para não estourar o prazo do cliente.",
+      servicos: [],
+      itens: vencendo,
+    },
+    {
+      id: "sem_equipe",
+      tom: "aviso",
+      titulo: `${semEquipe.length} ${plural(semEquipe.length, "serviço", "serviços")} sem equipe`,
+      detalhe: "Serviços de hoje em diante sem equipe e sem líder: ninguém recebe o link.",
+      servicos: semEquipe,
+      itens: [],
+    },
+  ];
+  return avisos.filter((a) => a.servicos.length + a.itens.length > 0);
+}

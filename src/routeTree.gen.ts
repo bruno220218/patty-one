@@ -28,10 +28,12 @@ import { Route as AuthenticatedStatusServicosRouteImport } from './routes/_authe
 import { Route as ApiAssistentePcpRouteImport } from './routes/api/assistente-pcp'
 import { Route as ApiNextStepsRouteImport } from './routes/api/next-steps'
 import { Route as ApiOrquestradorRouteImport } from './routes/api/orquestrador'
+import { Route as EquipeTokenRouteImport } from './routes/equipe.$token'
 import { Route as AuthenticatedGestorCustosOrcamentoRouteImport } from './routes/_authenticated/_gestor/custos-orcamento'
 import { Route as AuthenticatedGestorEquipeRouteImport } from './routes/_authenticated/_gestor/equipe'
 import { Route as AuthenticatedGestorImportarRouteImport } from './routes/_authenticated/_gestor/importar'
 import { Route as AuthenticatedGestorImportarHistoricoRouteImport } from './routes/_authenticated/_gestor/importar-historico'
+import { Route as AuthenticatedGestorImportarPontosRouteImport } from './routes/_authenticated/_gestor/importar-pontos'
 import { Route as AuthenticatedGestorListasRouteImport } from './routes/_authenticated/_gestor/listas'
 import { Route as AuthenticatedGestorRelatoriosRouteImport } from './routes/_authenticated/_gestor/relatorios'
 import { Route as AuthenticatedBriefingsIndexRouteImport } from './routes/_authenticated/briefings.index'
@@ -63,6 +65,7 @@ import { Route as AuthenticatedPlanejamentoIndexRouteImport } from './routes/_au
 import { Route as AuthenticatedPlanejamentoCatalogosRouteImport } from './routes/_authenticated/planejamento.catalogos'
 import { Route as AuthenticatedPlanejamentoEquipesRouteImport } from './routes/_authenticated/planejamento.equipes'
 import { Route as AuthenticatedPlanejamentoProgramacaoRouteImport } from './routes/_authenticated/planejamento.programacao'
+import { Route as AuthenticatedPlanejamentoQuadroRouteImport } from './routes/_authenticated/planejamento.quadro'
 import { Route as AuthenticatedPlanejamentoVeiculosRouteImport } from './routes/_authenticated/planejamento.veiculos'
 import { Route as AuthenticatedProducaoIndexRouteImport } from './routes/_authenticated/producao.index'
 import { Route as AuthenticatedProducaoOrdemIdRouteImport } from './routes/_authenticated/producao.$ordemId'
@@ -169,6 +172,11 @@ const ApiOrquestradorRoute = ApiOrquestradorRouteImport.update({
   path: '/api/orquestrador',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EquipeTokenRoute = EquipeTokenRouteImport.update({
+  id: '/equipe/$token',
+  path: '/equipe/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedGestorCustosOrcamentoRoute =
   AuthenticatedGestorCustosOrcamentoRouteImport.update({
     id: '/custos-orcamento',
@@ -191,6 +199,12 @@ const AuthenticatedGestorImportarHistoricoRoute =
   AuthenticatedGestorImportarHistoricoRouteImport.update({
     id: '/importar-historico',
     path: '/importar-historico',
+    getParentRoute: () => AuthenticatedGestorRouteRoute,
+  } as any)
+const AuthenticatedGestorImportarPontosRoute =
+  AuthenticatedGestorImportarPontosRouteImport.update({
+    id: '/importar-pontos',
+    path: '/importar-pontos',
     getParentRoute: () => AuthenticatedGestorRouteRoute,
   } as any)
 const AuthenticatedGestorListasRoute =
@@ -376,6 +390,12 @@ const AuthenticatedPlanejamentoProgramacaoRoute =
     path: '/planejamento/programacao',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPlanejamentoQuadroRoute =
+  AuthenticatedPlanejamentoQuadroRouteImport.update({
+    id: '/planejamento/quadro',
+    path: '/planejamento/quadro',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPlanejamentoVeiculosRoute =
   AuthenticatedPlanejamentoVeiculosRouteImport.update({
     id: '/planejamento/veiculos',
@@ -443,10 +463,12 @@ export interface FileRoutesByFullPath {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
   '/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/listas': typeof AuthenticatedGestorListasRoute
   '/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -467,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -505,10 +528,12 @@ export interface FileRoutesByTo {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/equipe': typeof AuthenticatedGestorEquipeRoute
   '/importar': typeof AuthenticatedGestorImportarRoute
   '/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/listas': typeof AuthenticatedGestorListasRoute
   '/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -529,6 +554,7 @@ export interface FileRoutesByTo {
   '/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -570,10 +596,12 @@ export interface FileRoutesById {
   '/api/assistente-pcp': typeof ApiAssistentePcpRoute
   '/api/next-steps': typeof ApiNextStepsRoute
   '/api/orquestrador': typeof ApiOrquestradorRoute
+  '/equipe/$token': typeof EquipeTokenRoute
   '/_authenticated/_gestor/custos-orcamento': typeof AuthenticatedGestorCustosOrcamentoRoute
   '/_authenticated/_gestor/equipe': typeof AuthenticatedGestorEquipeRoute
   '/_authenticated/_gestor/importar': typeof AuthenticatedGestorImportarRoute
   '/_authenticated/_gestor/importar-historico': typeof AuthenticatedGestorImportarHistoricoRoute
+  '/_authenticated/_gestor/importar-pontos': typeof AuthenticatedGestorImportarPontosRoute
   '/_authenticated/_gestor/listas': typeof AuthenticatedGestorListasRoute
   '/_authenticated/_gestor/relatorios': typeof AuthenticatedGestorRelatoriosRoute
   '/_authenticated/briefings/$briefingId': typeof AuthenticatedBriefingsBriefingIdRoute
@@ -594,6 +622,7 @@ export interface FileRoutesById {
   '/_authenticated/planejamento/catalogos': typeof AuthenticatedPlanejamentoCatalogosRoute
   '/_authenticated/planejamento/equipes': typeof AuthenticatedPlanejamentoEquipesRoute
   '/_authenticated/planejamento/programacao': typeof AuthenticatedPlanejamentoProgramacaoRoute
+  '/_authenticated/planejamento/quadro': typeof AuthenticatedPlanejamentoQuadroRoute
   '/_authenticated/planejamento/veiculos': typeof AuthenticatedPlanejamentoVeiculosRoute
   '/_authenticated/producao/$ordemId': typeof AuthenticatedProducaoOrdemIdRoute
   '/_authenticated/projetos/$projectId': typeof AuthenticatedProjetosProjectIdRoute
@@ -634,10 +663,12 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/custos-orcamento'
     | '/equipe'
     | '/importar'
     | '/importar-historico'
+    | '/importar-pontos'
     | '/listas'
     | '/relatorios'
     | '/briefings/$briefingId'
@@ -658,6 +689,7 @@ export interface FileRouteTypes {
     | '/planejamento/catalogos'
     | '/planejamento/equipes'
     | '/planejamento/programacao'
+    | '/planejamento/quadro'
     | '/planejamento/veiculos'
     | '/producao/$ordemId'
     | '/projetos/$projectId'
@@ -696,10 +728,12 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/custos-orcamento'
     | '/equipe'
     | '/importar'
     | '/importar-historico'
+    | '/importar-pontos'
     | '/listas'
     | '/relatorios'
     | '/briefings/$briefingId'
@@ -720,6 +754,7 @@ export interface FileRouteTypes {
     | '/planejamento/catalogos'
     | '/planejamento/equipes'
     | '/planejamento/programacao'
+    | '/planejamento/quadro'
     | '/planejamento/veiculos'
     | '/producao/$ordemId'
     | '/projetos/$projectId'
@@ -760,10 +795,12 @@ export interface FileRouteTypes {
     | '/api/assistente-pcp'
     | '/api/next-steps'
     | '/api/orquestrador'
+    | '/equipe/$token'
     | '/_authenticated/_gestor/custos-orcamento'
     | '/_authenticated/_gestor/equipe'
     | '/_authenticated/_gestor/importar'
     | '/_authenticated/_gestor/importar-historico'
+    | '/_authenticated/_gestor/importar-pontos'
     | '/_authenticated/_gestor/listas'
     | '/_authenticated/_gestor/relatorios'
     | '/_authenticated/briefings/$briefingId'
@@ -784,6 +821,7 @@ export interface FileRouteTypes {
     | '/_authenticated/planejamento/catalogos'
     | '/_authenticated/planejamento/equipes'
     | '/_authenticated/planejamento/programacao'
+    | '/_authenticated/planejamento/quadro'
     | '/_authenticated/planejamento/veiculos'
     | '/_authenticated/producao/$ordemId'
     | '/_authenticated/projetos/$projectId'
@@ -813,6 +851,7 @@ export interface RootRouteChildren {
   ApiAssistentePcpRoute: typeof ApiAssistentePcpRoute
   ApiNextStepsRoute: typeof ApiNextStepsRoute
   ApiOrquestradorRoute: typeof ApiOrquestradorRoute
+  EquipeTokenRoute: typeof EquipeTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -950,6 +989,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOrquestradorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/equipe/$token': {
+      id: '/equipe/$token'
+      path: '/equipe/$token'
+      fullPath: '/equipe/$token'
+      preLoaderRoute: typeof EquipeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/_gestor/custos-orcamento': {
       id: '/_authenticated/_gestor/custos-orcamento'
       path: '/custos-orcamento'
@@ -976,6 +1022,13 @@ declare module '@tanstack/react-router' {
       path: '/importar-historico'
       fullPath: '/importar-historico'
       preLoaderRoute: typeof AuthenticatedGestorImportarHistoricoRouteImport
+      parentRoute: typeof AuthenticatedGestorRouteRoute
+    }
+    '/_authenticated/_gestor/importar-pontos': {
+      id: '/_authenticated/_gestor/importar-pontos'
+      path: '/importar-pontos'
+      fullPath: '/importar-pontos'
+      preLoaderRoute: typeof AuthenticatedGestorImportarPontosRouteImport
       parentRoute: typeof AuthenticatedGestorRouteRoute
     }
     '/_authenticated/_gestor/listas': {
@@ -1195,6 +1248,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPlanejamentoProgramacaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/planejamento/quadro': {
+      id: '/_authenticated/planejamento/quadro'
+      path: '/planejamento/quadro'
+      fullPath: '/planejamento/quadro'
+      preLoaderRoute: typeof AuthenticatedPlanejamentoQuadroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/planejamento/veiculos': {
       id: '/_authenticated/planejamento/veiculos'
       path: '/planejamento/veiculos'
@@ -1259,6 +1319,7 @@ interface AuthenticatedGestorRouteRouteChildren {
   AuthenticatedGestorEquipeRoute: typeof AuthenticatedGestorEquipeRoute
   AuthenticatedGestorImportarRoute: typeof AuthenticatedGestorImportarRoute
   AuthenticatedGestorImportarHistoricoRoute: typeof AuthenticatedGestorImportarHistoricoRoute
+  AuthenticatedGestorImportarPontosRoute: typeof AuthenticatedGestorImportarPontosRoute
   AuthenticatedGestorListasRoute: typeof AuthenticatedGestorListasRoute
   AuthenticatedGestorRelatoriosRoute: typeof AuthenticatedGestorRelatoriosRoute
 }
@@ -1271,6 +1332,8 @@ const AuthenticatedGestorRouteRouteChildren: AuthenticatedGestorRouteRouteChildr
     AuthenticatedGestorImportarRoute: AuthenticatedGestorImportarRoute,
     AuthenticatedGestorImportarHistoricoRoute:
       AuthenticatedGestorImportarHistoricoRoute,
+    AuthenticatedGestorImportarPontosRoute:
+      AuthenticatedGestorImportarPontosRoute,
     AuthenticatedGestorListasRoute: AuthenticatedGestorListasRoute,
     AuthenticatedGestorRelatoriosRoute: AuthenticatedGestorRelatoriosRoute,
   }
@@ -1311,6 +1374,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPlanejamentoCatalogosRoute: typeof AuthenticatedPlanejamentoCatalogosRoute
   AuthenticatedPlanejamentoEquipesRoute: typeof AuthenticatedPlanejamentoEquipesRoute
   AuthenticatedPlanejamentoProgramacaoRoute: typeof AuthenticatedPlanejamentoProgramacaoRoute
+  AuthenticatedPlanejamentoQuadroRoute: typeof AuthenticatedPlanejamentoQuadroRoute
   AuthenticatedPlanejamentoVeiculosRoute: typeof AuthenticatedPlanejamentoVeiculosRoute
   AuthenticatedProducaoOrdemIdRoute: typeof AuthenticatedProducaoOrdemIdRoute
   AuthenticatedProjetosProjectIdRoute: typeof AuthenticatedProjetosProjectIdRoute
@@ -1368,6 +1432,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPlanejamentoEquipesRoute: AuthenticatedPlanejamentoEquipesRoute,
   AuthenticatedPlanejamentoProgramacaoRoute:
     AuthenticatedPlanejamentoProgramacaoRoute,
+  AuthenticatedPlanejamentoQuadroRoute: AuthenticatedPlanejamentoQuadroRoute,
   AuthenticatedPlanejamentoVeiculosRoute:
     AuthenticatedPlanejamentoVeiculosRoute,
   AuthenticatedProducaoOrdemIdRoute: AuthenticatedProducaoOrdemIdRoute,
@@ -1401,6 +1466,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssistentePcpRoute: ApiAssistentePcpRoute,
   ApiNextStepsRoute: ApiNextStepsRoute,
   ApiOrquestradorRoute: ApiOrquestradorRoute,
+  EquipeTokenRoute: EquipeTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

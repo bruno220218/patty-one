@@ -44,6 +44,7 @@ import {
   Zap,
   Bot,
   Boxes,
+  LayoutGrid,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, useNotifications } from "@/hooks/use-data";
@@ -97,6 +98,7 @@ type NavTo =
   | "/producao"
   | "/planejamento"
   | "/planejamento/programacao"
+  | "/planejamento/quadro"
   | "/planejamento/equipes"
   | "/planejamento/veiculos"
   | "/planejamento/catalogos"
@@ -260,6 +262,7 @@ const SETORES: Setor[] = [
             icon: CalendarRange,
             to: "/planejamento/programacao",
           },
+          { id: "quadro", label: "Quadro da semana", icon: LayoutGrid, to: "/planejamento/quadro" },
           { id: "cronograma", label: "Cronograma", icon: CalendarDays, to: "/planejamento" },
           { id: "ordens", label: "Ordens de produção", icon: ClipboardList, to: "/producao" },
         ],
@@ -524,6 +527,7 @@ const ALL_ITEMS = [...SETORES.flatMap((s) => s.subs.flatMap((sub) => sub.itens))
 const OUTRAS_PAGINAS: { to: string; label: string }[] = [
   { to: "/listas", label: "Listas da liberação" },
   { to: "/importar-historico", label: "Importar histórico SIGE" },
+  { to: "/importar-pontos", label: "Importar pontos do SIGE" },
 ];
 
 /**
@@ -543,7 +547,7 @@ function itemAtivo(pathname: string, search: Record<string, unknown>): NavItem |
   );
 }
 
-const BARE_PATHS = ["/auth", "/reset-password"];
+const BARE_PATHS = ["/auth", "/reset-password", "/equipe/"];
 const SIDEBAR_EXPANDED = 260;
 const SIDEBAR_COLLAPSED = 76;
 const COLLAPSED_KEY = "pattyone:sidebar-collapsed";
@@ -915,7 +919,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bare = BARE_PATHS.some((p) => pathname.startsWith(p));
   // Liberação forms mirror a 12-column spreadsheet, so they get a wider page.
   const wide =
-    pathname.startsWith("/liberacoes/") || pathname.startsWith("/planejamento/programacao");
+    pathname.startsWith("/liberacoes/") ||
+    pathname.startsWith("/planejamento/programacao") ||
+    pathname.startsWith("/planejamento/quadro");
   const { data: me } = useCurrentUser();
   const signOut = useSignOut();
   const showNotifications = !bare && Boolean(me?.isMember);
@@ -930,7 +936,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isMember) return;
     paineisRepository.gerarAvisos().catch(() => undefined);
-    // Mídia OOH (0060): reservation expiring and colagem cut, same idea.
+    // Mídia OOH (0065): reservation expiring and colagem cut, same idea.
     midiaRepository.gerarAvisos().catch(() => undefined);
   }, [isMember]);
 
