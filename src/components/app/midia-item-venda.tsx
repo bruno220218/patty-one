@@ -124,6 +124,8 @@ export function MidiaItemVenda({
             aria-label={`Ponto do item ${indice + 1}`}
             placeholder="Buscar ponto do Mapeamento (código, nome ou endereço)"
             className="pl-9"
+            // "Trocar ponto" opens the search ready to type.
+            autoFocus={trocando}
             value={busca}
             disabled={disabled}
             onChange={(e) => setBusca(e.target.value)}
