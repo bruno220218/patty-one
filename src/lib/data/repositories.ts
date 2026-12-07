@@ -50,8 +50,6 @@ export interface ProjectRepository {
 export interface LiberacaoRepository {
   list(): Promise<Liberacao[]>;
   get(id: string): Promise<Liberacao | null>;
-  /** Suggested number for a new liberação (last + 1). */
-  nextNumero(): Promise<number>;
   create(input: LiberacaoInput): Promise<Liberacao>;
   /** Saving a rejected liberação sends it back to the end of the PCP queue (database rule). */
   update(id: string, input: LiberacaoInput): Promise<Liberacao>;

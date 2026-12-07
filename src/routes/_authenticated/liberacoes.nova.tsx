@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ClipboardCheck, Lock, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -79,19 +79,7 @@ function NovaLiberacaoPage() {
   const navigate = useNavigate();
   const venda = useVenda(pedidoId ?? "");
   const prazos = usePrazosDoPedido(pedidoId ?? "");
-  const [numero, setNumero] = useState<number | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    liberacaoRepository
-      .nextNumero()
-      .then((n) => alive && setNumero(n))
-      .catch(() => alive && setNumero(null));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const back = (
     <Button variant="outline" asChild className="mb-6">
@@ -109,8 +97,7 @@ function NovaLiberacaoPage() {
     </Button>
   );
 
-  if (isPending || numero === undefined || (pedidoId && (venda.isPending || prazos.isPending)))
-    return <DetailSkeleton />;
+  if (isPending || (pedidoId && (venda.isPending || prazos.isPending))) return <DetailSkeleton />;
   if (!canEditLiberacoes(me)) {
     return (
       <>
@@ -164,7 +151,8 @@ function NovaLiberacaoPage() {
     vendaId: null,
     motivoSemPedido: "",
     orcamentoId: null,
-    numero,
+    // Sem número: o banco dá o próximo pelo contador (0069). Digitar um número continua valendo.
+    numero: null,
     cliente: "",
     responsavel: "",
     contato: "",

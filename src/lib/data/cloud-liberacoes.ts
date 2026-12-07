@@ -241,17 +241,6 @@ export const cloudLiberacaoRepository: LiberacaoRepository = {
     return data ? toLiberacao(data as Row) : null;
   },
 
-  async nextNumero() {
-    const { data, error } = await db
-      .from("liberacoes")
-      .select("numero")
-      .order("numero", { ascending: false })
-      .limit(1);
-    if (error) throw friendly(error);
-    const last = (data as { numero: number }[] | null)?.[0]?.numero ?? 0;
-    return last + 1;
-  },
-
   async create(input) {
     if (!input.cliente.trim()) throw new Error("Informe o nome do cliente.");
     const { data, error } = await db
