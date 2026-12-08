@@ -880,8 +880,8 @@ function PessoalDoDiaDialog({
             )}
           </section>
           <p className="text-xs text-muted-foreground">
-            Conta os funcionários ativos de Produtos, serviços e colaboradores. Serviços Não
-            realizado não ocupam ninguém.
+            Conta os funcionários ativos dos processos que entram na programação (Produtos, serviços
+            e colaboradores). Serviços Não realizado não ocupam ninguém.
           </p>
         </div>
       </DialogContent>

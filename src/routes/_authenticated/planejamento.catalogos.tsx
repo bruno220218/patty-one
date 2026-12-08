@@ -427,7 +427,7 @@ function ItemDialog({
               </div>
               <p className="text-xs text-muted-foreground">
                 {meusProcessos.length === 0
-                  ? "Sem processo marcado: aparece na programação até você marcar."
+                  ? "Sem processo marcado: não aparece na Programação de serviços."
                   : meusProcessos.some((id) => processos.find((p) => p.id === id)?.programacao)
                     ? "Aparece na Programação de serviços."
                     : "Não aparece na Programação de serviços (nenhum processo marcado entra nela)."}

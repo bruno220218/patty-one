@@ -440,8 +440,9 @@ describe("entraNaProgramacao", () => {
     { id: "ext", programacao: true },
     { id: "fin", programacao: false },
   ];
-  it("keeps people without a processo and those in one that entra na programação", () => {
-    expect(entraNaProgramacao([], processos)).toBe(true);
+  it("keeps only people in a processo that entra na programação", () => {
+    expect(entraNaProgramacao([], processos)).toBe(false);
+    expect(entraNaProgramacao([], [])).toBe(true);
     expect(entraNaProgramacao(["fin", "ext"], processos)).toBe(true);
     expect(entraNaProgramacao(["fin"], processos)).toBe(false);
   });

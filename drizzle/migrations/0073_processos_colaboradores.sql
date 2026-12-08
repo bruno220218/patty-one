@@ -5,8 +5,7 @@
 --   producao_colaborador_processos → os processos de cada colaborador (pode ser mais de um).
 --
 -- Na programação (pessoal livre, escolher líder e ajudantes) só aparece quem tem pelo menos um
--- processo marcado "Entra na programação". Quem ainda não tem processo nenhum continua
--- aparecendo, para nada sumir antes de o cadastro ser feito.
+-- processo marcado "Entra na programação" (quem não tem processo nenhum não aparece).
 -- A lista começa com os setores da Produção (entram na programação) e com Comercial, Criação,
 -- PCP, Financeiro e Administrativo (não entram). Tudo editável na tela.
 -- Todos aprovados leem; Gestão e PCP alteram (can_gerir_operacao). Pode rodar mais de uma vez.

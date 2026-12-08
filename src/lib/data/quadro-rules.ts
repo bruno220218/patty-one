@@ -538,13 +538,14 @@ export function nomesCurtos(nomes: string[], todos: string[] = nomes): string[] 
 // ---------- Processos dos colaboradores ----------
 
 /**
- * Whether a person shows up for the Programação de serviços: no processo marked yet (so nobody
- * vanishes before the cadastro is done) or at least one processo that "entra na programação".
+ * Whether a person shows up for the Programação de serviços: at least one of their processos
+ * "entra na programação". A person without processo doesn't show; before migration 0073 (no
+ * processo list at all) everyone does.
  */
 export function entraNaProgramacao(
   processosDoColaborador: string[],
   processos: { id: string; programacao: boolean }[],
 ): boolean {
-  if (processosDoColaborador.length === 0) return true;
+  if (processos.length === 0) return true;
   return processosDoColaborador.some((id) => processos.find((p) => p.id === id)?.programacao);
 }
