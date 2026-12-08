@@ -31,6 +31,8 @@ import {
   IMAGEM_ACCEPT,
   imagemPermitida,
   linhasDoPeriodo,
+  nomesCurtos,
+  pessoalDoDia,
   operacaoRepository,
   nomesDosSetores,
   STATUS_PROGRAMACAO,
@@ -39,6 +41,7 @@ import {
   type LinhaProgramacao,
   type OpcaoSugestao,
   type ProgramacaoDia,
+  type ServicoProgramado,
   type SetorProgramacao,
   type StatusProgramacao,
 } from "@/lib/data";
@@ -108,7 +111,8 @@ export function ServicoDialog({
   inicial,
   onFechar,
 }: {
-  dados: Pick<ProgramacaoDia, "recursos" | "ordensAbertas">;
+  /** `itens` (the week's services) lets the form show who is already busy that day. */
+  dados: Pick<ProgramacaoDia, "recursos" | "ordensAbertas"> & { itens?: ServicoProgramado[] };
   inicial: LinhaProgramacao;
   onFechar: () => void;
 }) {
@@ -266,6 +270,27 @@ export function ServicoDialog({
     [variosDias, l.data, ate, sabado, domingo],
   );
 
+  // Who is already on another service on the chosen day(s).
+  const emServico = useMemo(() => {
+    const outros = (dados.itens ?? []).filter((s) => s.id !== l.id);
+    const m = new Map<string, string[]>();
+    for (const d of datas.slice(0, 31)) {
+      for (const e of pessoalDoDia(outros, colaboradores, d).escalados) {
+        const lista = m.get(e.colaborador.id) ?? [];
+        for (const o of e.onde) if (!lista.includes(o)) lista.push(o);
+        m.set(e.colaborador.id, lista);
+      }
+    }
+    return m;
+  }, [dados.itens, l.id, colaboradores, datas]);
+  const livres = colaboradores.filter((c) => c.ativo && !emServico.has(c.id));
+  const opPessoas: Opcao[] = opColabs.map((o) => ({
+    ...o,
+    detalhe: [emServico.has(o.id) ? `em ${emServico.get(o.id)!.join(", ")}` : "livre", o.detalhe]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+
   /** Sends the chosen images to Drive once and links them to every day of the service. */
   async function enviarImagens(ids: string[]) {
     let falhas = 0;
@@ -371,7 +396,7 @@ export function ServicoDialog({
   }
 
   const ajudantes = l.ajudantes.map((id) => ({ id, nome: nomeColab(id) }));
-  const opAjudantes = opColabs.filter((o) => o.id !== l.liderId && !l.ajudantes.includes(o.id));
+  const opAjudantes = opPessoas.filter((o) => o.id !== l.liderId && !l.ajudantes.includes(o.id));
 
   return (
     <Dialog open onOpenChange={(aberto) => !aberto && !ocupado && onFechar()}>
@@ -626,7 +651,7 @@ export function ServicoDialog({
                   ariaLabel="Líder"
                   valor={liderTexto}
                   placeholder="Digite o nome"
-                  opcoes={opColabs}
+                  opcoes={opPessoas}
                   onDigitar={(t) => {
                     setLiderTexto(t);
                     if (!t.trim()) atualizar({ liderId: "" });
@@ -651,6 +676,14 @@ export function ServicoDialog({
                         className="inline-flex items-center gap-1 rounded-full border bg-muted py-0.5 pr-1 pl-2.5 text-xs font-normal"
                       >
                         {a.nome || "Funcionário"}
+                        {emServico.has(a.id) && (
+                          <span
+                            className="text-amber-700 dark:text-amber-400"
+                            title={`Já está em ${emServico.get(a.id)!.join(", ")}`}
+                          >
+                            ⚠
+                          </span>
+                        )}
                         <button
                           type="button"
                           aria-label={`Tirar ${a.nome}`}
@@ -679,6 +712,35 @@ export function ServicoDialog({
                   rotuloCadastrar="Cadastrar funcionário"
                 />
               </Campo>
+              {(() => {
+                const ocupados = [l.liderId, ...l.ajudantes].filter(
+                  (id) => id && emServico.has(id),
+                );
+                return (
+                  <div className="space-y-2 sm:col-span-2">
+                    {ocupados.length > 0 && (
+                      <p className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        Já escalado neste dia:{" "}
+                        {ocupados
+                          .map((id) => `${nomeColab(id)} (${emServico.get(id)!.join(", ")})`)
+                          .join("; ")}
+                        .
+                      </p>
+                    )}
+                    <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <span className="font-semibold">
+                        {livres.length
+                          ? `Livres ${datas.length > 1 ? "no período" : "neste dia"} (${livres.length}): `
+                          : "Todo o pessoal já está escalado."}
+                      </span>
+                      {nomesCurtos(
+                        livres.map((c) => c.nome),
+                        colaboradores.filter((c) => c.ativo).map((c) => c.nome),
+                      ).join(", ")}
+                    </p>
+                  </div>
+                );
+              })()}
               <Campo label="Veículo">
                 <CampoSugestao
                   ariaLabel="Veículo"

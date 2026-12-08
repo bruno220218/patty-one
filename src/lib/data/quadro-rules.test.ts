@@ -2,6 +2,8 @@ import { linkDoMapa, mensagemDoLink } from "./link-equipe";
 import { describe, expect, it } from "vitest";
 import {
   avisosDaProgramacao,
+  nomesCurtos,
+  pessoalDoDia,
   equipesDoTipo,
   filtrarItensAProgramar,
   filtrarServicosProgramacao,
@@ -364,5 +366,70 @@ describe("filtros da Programação", () => {
       filtrarItensAProgramar(itens, f({ busca: "lib. 72" }), hoje).map((i) => i.rotulo),
     ).toEqual(["Lib. 72"]);
     expect(filtrarItensAProgramar(itens, f({ situacao: "Programado" }), hoje)).toEqual([]);
+  });
+});
+
+describe("pessoalDoDia", () => {
+  const col = (id: string, nome: string, ativo = true) => ({ id, nome, ativo });
+  const colaboradores = [
+    col("a", "Ana"),
+    col("b", "Bruno"),
+    col("c", "Carlos"),
+    col("x", "Xavier", false),
+  ];
+  const serv = (o: Partial<Parameters<typeof pessoalDoDia>[0][number]>) => ({
+    data: "2026-12-08",
+    status: "Programado",
+    equipeNome: "Equipe 1",
+    cliente: "Cliente",
+    servico: "Instalação",
+    liderId: null,
+    ajudantes: [],
+    ...o,
+  });
+
+  it("separates who is on a service that day from who is free", () => {
+    const r = pessoalDoDia(
+      [
+        serv({ liderId: "a", ajudantes: [{ id: "b" }] }),
+        serv({ liderId: "b", equipeNome: "", cliente: "Loja" }),
+        serv({ liderId: "c", data: "2026-12-09" }),
+      ],
+      colaboradores,
+      "2026-12-08",
+    );
+    expect(r.escalados.map((e) => [e.colaborador.id, e.onde])).toEqual([
+      ["a", ["Equipe 1"]],
+      ["b", ["Equipe 1", "Loja"]],
+    ]);
+    expect(r.disponiveis.map((c) => c.id)).toEqual(["c"]);
+  });
+
+  it("does not hold people on a Não realizado service", () => {
+    const r = pessoalDoDia(
+      [serv({ liderId: "a", status: "Não realizado" })],
+      colaboradores,
+      "2026-12-08",
+    );
+    expect(r.escalados).toEqual([]);
+    expect(r.disponiveis.map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("nomesCurtos", () => {
+  it("uses first names and adds an initial when they repeat", () => {
+    expect(nomesCurtos(["João Silva", "João Pereira", "Maria Souza"])).toEqual([
+      "João S.",
+      "João P.",
+      "Maria",
+    ]);
+  });
+});
+
+describe("nomesCurtos with the whole staff", () => {
+  it("adds the initial when the namesake is in the other list", () => {
+    expect(
+      nomesCurtos(["João Pereira", "Rafael"], ["João Silva", "João Pereira", "Rafael"]),
+    ).toEqual(["João P.", "Rafael"]);
   });
 });

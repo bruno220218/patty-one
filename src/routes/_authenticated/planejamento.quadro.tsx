@@ -19,6 +19,7 @@ import {
   Trash2,
   TriangleAlert,
   Truck,
+  UserCheck,
   UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -66,6 +67,8 @@ import {
   linhaVazia,
   linhasDoPeriodo,
   montarQuadro,
+  nomesCurtos,
+  pessoalDoDia,
   nomesDosSetores,
   operacaoRepository,
   prazoDaOrdem,
@@ -90,6 +93,7 @@ import {
   type ServicoProgramado,
   type ItemAProgramar,
   type AvisoProgramacao,
+  type Colaborador,
 } from "@/lib/data";
 import { cn } from "@/lib/utils";
 
@@ -175,6 +179,8 @@ function QuadroPage() {
   const [programar, setProgramar] = useState<Programar | null>(null);
   const [ultimaEquipe, setUltimaEquipe] = useState("");
   const [enviar, setEnviar] = useState(false);
+  /** Day whose "who is on a service / who is free" list is open. */
+  const [pessoalDia, setPessoalDia] = useState<string | null>(null);
   /** "Feitas": liberações already done, to bring back to the production line. */
   const [feitas, setFeitas] = useState(false);
   /** A done liberação being programmed again (it isn't in "A programar"). */
@@ -449,6 +455,7 @@ function QuadroPage() {
                 podeGerir={podeGerir}
                 onAbrir={setAberto}
                 onDia={verResumo}
+                onPessoal={setPessoalDia}
                 onProgramar={(item) =>
                   setProgramar({
                     chave: item.chave,
@@ -569,6 +576,21 @@ function QuadroPage() {
                           </tr>
                         ))}
                       </tbody>
+                      <tfoot>
+                        <tr className="border-t bg-muted/40 align-top">
+                          <th className="sticky left-0 z-10 bg-muted p-2 text-left text-xs font-medium">
+                            Pessoal livre
+                          </th>
+                          {dias.map((d) => (
+                            <td key={d} className="border-l p-1.5">
+                              <BotaoPessoal
+                                pessoal={pessoalDoDia(dados.itens, dados.recursos.colaboradores, d)}
+                                onAbrir={() => setPessoalDia(d)}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
                     </table>
                   </div>
                 )}
@@ -623,6 +645,13 @@ function QuadroPage() {
             dados={dados}
             inicial={editar}
             onFechar={() => setEditar(null)}
+          />
+        )}
+        {dados && pessoalDia && (
+          <PessoalDoDiaDialog
+            data={pessoalDia}
+            pessoal={pessoalDoDia(dados.itens, dados.recursos.colaboradores, pessoalDia)}
+            onFechar={() => setPessoalDia(null)}
           />
         )}
         {dados && enviar && (
@@ -713,7 +742,150 @@ function CartaoServico({
           {s.equipeNome || s.liderNome || "Sem equipe"}
         </span>
       )}
+      <PessoasDoServico servico={s} />
     </button>
+  );
+}
+
+/** Names of the people on a service, always visible on the card. */
+function PessoasDoServico({ servico: s }: { servico: ServicoProgramado }) {
+  const nomes = [s.liderNome, ...s.ajudantes.map((a) => a.nome)].filter(Boolean);
+  return (
+    <span
+      className={cn(
+        "mt-0.5 flex items-center gap-1 text-[11px]",
+        nomes.length ? "text-foreground/80" : "font-medium text-amber-700 dark:text-amber-400",
+      )}
+    >
+      <UsersRound className="size-3 shrink-0" />
+      <span className="min-w-0 truncate" title={nomes.join(", ")}>
+        {nomes.length ? nomesCurtos(nomes).join(", ") : "Sem pessoas"}
+      </span>
+    </span>
+  );
+}
+
+type Pessoal = ReturnType<typeof pessoalDoDia<Colaborador>>;
+
+/** Day cell: how many people are free, with their names; opens the full list. */
+function BotaoPessoal({ pessoal, onAbrir }: { pessoal: Pessoal; onAbrir: () => void }) {
+  const livres = pessoal.disponiveis.map((c) => c.nome);
+  return (
+    <button
+      type="button"
+      onClick={onAbrir}
+      className={cn(
+        "block w-full rounded-md border px-2 py-1 text-left text-[11px] leading-snug",
+        livres.length
+          ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+          : "bg-card text-muted-foreground",
+      )}
+    >
+      <span className="block font-semibold">
+        {livres.length
+          ? `${livres.length} livre${livres.length > 1 ? "s" : ""}`
+          : "Todos escalados"}
+        <span className="font-normal opacity-80">
+          {" "}
+          · {pessoal.escalados.length} escalado{pessoal.escalados.length === 1 ? "" : "s"}
+        </span>
+      </span>
+      {livres.length > 0 && (
+        <span className="line-clamp-2">
+          {nomesCurtos(livres, [
+            ...livres,
+            ...pessoal.escalados.map((e) => e.colaborador.nome),
+          ]).join(", ")}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** "livre" or "em Equipe X" next to a name when choosing people. */
+function TagPessoa({ onde }: { onde: string[] | undefined }) {
+  return onde ? (
+    <span
+      className="max-w-[55%] shrink-0 truncate rounded-full bg-amber-100 px-1.5 text-[10px] text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+      title={onde.join(", ")}
+    >
+      em {onde.join(", ")}
+    </span>
+  ) : (
+    <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 text-[10px] text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+      livre
+    </span>
+  );
+}
+
+function PessoalDoDiaDialog({
+  data,
+  pessoal,
+  onFechar,
+}: {
+  data: string;
+  pessoal: Pessoal;
+  onFechar: () => void;
+}) {
+  return (
+    <Dialog open onOpenChange={(a) => !a && onFechar()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="capitalize">Pessoal · {rotuloDiaQuadro(data)}</DialogTitle>
+          <DialogDescription>
+            Quem já está em algum serviço neste dia e quem ainda está livre para programar.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="max-h-[65vh] space-y-4 overflow-y-auto text-sm">
+          <section>
+            <h3 className="mb-1.5 flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              <UsersRound className="size-4" />
+              Disponíveis ({pessoal.disponiveis.length})
+            </h3>
+            {pessoal.disponiveis.length ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {pessoal.disponiveis.map((c) => (
+                  <li
+                    key={c.id}
+                    className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                  >
+                    {c.nome}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">Todo o pessoal já está escalado.</p>
+            )}
+          </section>
+          <section>
+            <h3 className="mb-1.5 flex items-center gap-1.5 font-semibold">
+              <UserCheck className="size-4" />
+              Escalados ({pessoal.escalados.length})
+            </h3>
+            {pessoal.escalados.length ? (
+              <ul className="divide-y rounded-lg border">
+                {pessoal.escalados.map((e) => (
+                  <li key={e.colaborador.id} className="flex gap-2 px-3 py-1.5">
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {e.colaborador.nome}
+                    </span>
+                    <span className="min-w-0 truncate text-right text-xs text-muted-foreground">
+                      {e.onde.join(" · ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">Ninguém escalado neste dia.</p>
+            )}
+          </section>
+          <p className="text-xs text-muted-foreground">
+            Conta os funcionários ativos de Produtos, serviços e colaboradores. Serviços Não
+            realizado não ocupam ninguém.
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1035,6 +1207,7 @@ function Pipeline({
   onAbrir,
   onProgramar,
   onDia,
+  onPessoal,
 }: {
   dados: ProgramacaoSemana;
   dias: string[];
@@ -1045,6 +1218,7 @@ function Pipeline({
   onAbrir: (s: ServicoProgramado) => void;
   onProgramar: (item: Item) => void;
   onDia: (d: string) => void;
+  onPessoal: (d: string) => void;
 }) {
   const porDia = (d: string) =>
     dados.itens
@@ -1110,6 +1284,12 @@ function Pipeline({
               </button>
               <Badge variant="secondary">{servicos.length}</Badge>
             </h3>
+            <div className="border-b p-2">
+              <BotaoPessoal
+                pessoal={pessoalDoDia(dados.itens, dados.recursos.colaboradores, d)}
+                onAbrir={() => onPessoal(d)}
+              />
+            </div>
             <div className="min-h-24 max-h-[70vh] flex-1 space-y-1.5 overflow-y-auto p-2">
               {servicos.map((s) => (
                 <CartaoServico
@@ -1384,6 +1564,28 @@ function ProgramarDialog({
   const item = itens.find((i) => i.chave === chave);
   const datas = variosDias ? datasDoPeriodo(data, ate, { sabado, domingo }) : [data];
   const erroPeriodo = variosDias ? validarPeriodo(data, ate, { sabado, domingo }) : null;
+  // Who is already on a service on the chosen day(s): shown next to each name.
+  const chaveDatas = datas.join();
+  const emServico = (() => {
+    const m = new Map<string, string[]>();
+    for (const d of chaveDatas.split(",").slice(0, 31)) {
+      for (const e of pessoalDoDia(dados.itens, colaboradores, d).escalados) {
+        const lista = m.get(e.colaborador.id) ?? [];
+        for (const o of e.onde) {
+          const rotulo = chaveDatas.includes(",") ? `${o} (${dataCurtaBR(d).slice(0, 5)})` : o;
+          if (!lista.includes(rotulo)) lista.push(rotulo);
+        }
+        m.set(e.colaborador.id, lista);
+      }
+    }
+    return m;
+  })();
+  const livres = colaboradores.filter((c) => !emServico.has(c.id));
+  const tagOcupado = (id: string) =>
+    emServico.has(id) ? ` — em ${emServico.get(id)!.join(", ")}` : "";
+  const selecionadosOcupados = [pessoas.lider, ...pessoas.ajudantes].filter(
+    (id) => id && emServico.has(id),
+  );
   const equipe = equipes.find((e) => e.id === equipeId);
   const horarioInvalido =
     Boolean(horaInicio) !== Boolean(horaFim) || Boolean(horaInicio && horaFim <= horaInicio);
@@ -1502,8 +1704,9 @@ function ProgramarDialog({
               {!alterarPessoas ? (
                 <div className="flex items-start gap-2">
                   <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-                    {[nomeColab(pessoas.lider), ...pessoas.ajudantes.map(nomeColab)]
-                      .filter(Boolean)
+                    {[pessoas.lider, ...pessoas.ajudantes]
+                      .filter((id) => id && nomeColab(id))
+                      .map((id) => nomeColab(id) + (emServico.has(id) ? " ⚠" : ""))
                       .join(", ") || "Sem pessoas"}
                     {pessoas.veiculo &&
                       ` · ${rotuloVeiculo(veiculos.find((v) => v.id === pessoas.veiculo) ?? { placa: "" })}`}
@@ -1549,6 +1752,7 @@ function ProgramarDialog({
                       {colaboradores.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.nome}
+                          {tagOcupado(c.id) || " — livre"}
                         </option>
                       ))}
                     </select>
@@ -1573,7 +1777,8 @@ function ProgramarDialog({
                                 }))
                               }
                             />
-                            {c.nome}
+                            <span className="min-w-0 flex-1 truncate">{c.nome}</span>
+                            <TagPessoa onde={emServico.get(c.id)} />
                           </label>
                         ))}
                       {!colaboradores.length && (
@@ -1609,6 +1814,29 @@ function ProgramarDialog({
               )}
             </div>
           )}
+          {selecionadosOcupados.length > 0 && (
+            <p className="flex gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <TriangleAlert className="size-4 shrink-0" />
+              <span>
+                Já escalado neste dia:{" "}
+                {selecionadosOcupados
+                  .map((id) => `${nomeColab(id)} (${emServico.get(id)!.join(", ")})`)
+                  .join("; ")}
+                .
+              </span>
+            </p>
+          )}
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <span className="font-semibold">
+              {livres.length
+                ? `Livres ${datas.length > 1 ? "no período" : "neste dia"} (${livres.length}): `
+                : `Todo o pessoal já está escalado ${datas.length > 1 ? "no período" : "neste dia"}.`}
+            </span>
+            {nomesCurtos(
+              livres.map((c) => c.nome),
+              colaboradores.map((c) => c.nome),
+            ).join(", ")}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm font-medium">
               Início (opcional)

@@ -470,3 +470,67 @@ export function equipesDoTipo<E extends { setor: string }>(
     ? [...equipes]
     : equipes.filter((e) => setorExterno(e.setor) === (tipo === "externa"));
 }
+
+// ---------- Pessoal do dia ----------
+
+type ServicoComPessoas = {
+  data: string;
+  status: string;
+  equipeNome: string;
+  cliente: string;
+  servico: string;
+  liderId: string | null;
+  ajudantes: { id: string }[];
+};
+
+export type PessoaEscalada<C> = {
+  colaborador: C;
+  /** Where the person is that day: team name, or the client/service when there's no team. */
+  onde: string[];
+};
+
+export type PessoalDoDia<C> = { escalados: PessoaEscalada<C>[]; disponiveis: C[] };
+
+/**
+ * Who is already on a service on `data` (líder or ajudante) and who is still free.
+ * "Não realizado" services don't hold anyone: the system copies them to a new day.
+ */
+export function pessoalDoDia<C extends { id: string; nome: string; ativo: boolean }>(
+  servicos: ServicoComPessoas[],
+  colaboradores: C[],
+  data: string,
+): PessoalDoDia<C> {
+  const onde = new Map<string, string[]>();
+  for (const s of servicos) {
+    if (s.data !== data || s.status === "Não realizado") continue;
+    const rotulo = s.equipeNome || s.cliente || s.servico || "Serviço";
+    for (const id of [s.liderId, ...s.ajudantes.map((a) => a.id)]) {
+      if (!id) continue;
+      const lista = onde.get(id) ?? [];
+      if (!lista.includes(rotulo)) lista.push(rotulo);
+      onde.set(id, lista);
+    }
+  }
+  const ativos = colaboradores
+    .filter((c) => c.ativo)
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  return {
+    escalados: ativos
+      .filter((c) => onde.has(c.id))
+      .map((c) => ({ colaborador: c, onde: onde.get(c.id)! })),
+    disponiveis: ativos.filter((c) => !onde.has(c.id)),
+  };
+}
+
+/**
+ * First name plus the surname initial when someone else in `todos` (default: the same list)
+ * shares the first name.
+ */
+export function nomesCurtos(nomes: string[], todos: string[] = nomes): string[] {
+  const partes = (n: string) => n.trim().split(/\s+/);
+  return nomes.map((n) => {
+    const [p = "", resto] = partes(n);
+    const repetido = todos.filter((o) => partes(o)[0] === p && o.trim() !== n.trim()).length > 0;
+    return repetido && resto ? `${p} ${resto[0]}.` : p;
+  });
+}
