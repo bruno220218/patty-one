@@ -231,6 +231,10 @@ export const useCadastro = (id: string, comBancario: boolean, userId: string | u
 export const useRecursosOperacao = () =>
   useQuery({ queryKey: ["operacao", "recursos"], queryFn: () => operacaoRepository.recursos() });
 
+/** Processos of the company (0073); empty before the migration. */
+export const useProcessos = () =>
+  useQuery({ queryKey: ["operacao", "processos"], queryFn: () => operacaoRepository.processos() });
+
 export const useOrdens = (filtros: OrdemFiltros) =>
   useQuery({
     queryKey: ["operacao", "ordens", filtros],

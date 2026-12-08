@@ -15,6 +15,7 @@ import {
 } from "./producao-rules";
 import { hojeISO, type TipoAgendamento } from "./planejamento-rules";
 import { nomesDosSetores, setoresRepository } from "./cloud-setores";
+import { entraNaProgramacao } from "./quadro-rules";
 import { estoqueRepository } from "./cloud-estoque";
 import {
   inicioDoDia,
@@ -62,6 +63,48 @@ export interface Colaborador {
   nome: string;
   empresa: string;
   ativo: boolean;
+  /** Ids of the person's processos (0073); absent where not loaded. */
+  processos?: string[];
+  /** False when every processo of the person is outside the programação (0073). */
+  naProgramacao?: boolean;
+}
+
+/** A processo of the company (0073): Externa, Serralheria, Financeiro… */
+export interface ProcessoColaborador {
+  id: string;
+  nome: string;
+  /** People of this processo show up for the Programação de serviços. */
+  programacao: boolean;
+  posicao: number;
+}
+
+/** Processos and who is in each; empty before migration 0073. */
+async function carregarProcessos(): Promise<{
+  processos: ProcessoColaborador[];
+  vinculos: { colaborador_id: string; processo_id: string }[];
+}> {
+  const [pr, vi] = await Promise.all([
+    db
+      .from("producao_processos")
+      .select("id, nome, programacao, posicao")
+      .order("posicao")
+      .order("nome"),
+    db.from("producao_colaborador_processos").select("colaborador_id, processo_id"),
+  ]);
+  if (pr.error || vi.error) {
+    const e = (pr.error ?? vi.error)!;
+    if (e.code === "42P01" || e.code === "PGRST205") return { processos: [], vinculos: [] };
+    throw dbError(e);
+  }
+  return {
+    processos: (pr.data ?? []).map((r: Row) => ({
+      id: txt(r["id"]),
+      nome: txt(r["nome"]),
+      programacao: r["programacao"] !== false,
+      posicao: num(r["posicao"]),
+    })),
+    vinculos: (vi.data ?? []) as { colaborador_id: string; processo_id: string }[],
+  };
 }
 
 export interface Veiculo {
@@ -449,7 +492,7 @@ async function imagensDe(
 
 /** Every record (active and inactive); screens filter as needed. */
 async function carregarRecursos(): Promise<Recursos> {
-  const [cols, veics, eqs, eqCols, eqVeics, servs, prods] = await Promise.all([
+  const [cols, veics, eqs, eqCols, eqVeics, servs, prods, proc] = await Promise.all([
     rows(db.from("producao_colaboradores").select("id, nome, empresa, ativo").order("nome")),
     rows(
       db
@@ -474,8 +517,15 @@ async function carregarRecursos(): Promise<Recursos> {
         .order("nome"),
     ),
     rows(db.from("programacao_produtos").select("id, nome, ativo").order("nome")),
+    carregarProcessos(),
   ]);
-  const colaboradores = cols.map(toColaborador);
+  const colaboradores: Colaborador[] = cols.map((r) => {
+    const c = toColaborador(r);
+    const processos = proc.vinculos
+      .filter((v) => v.colaborador_id === c.id)
+      .map((v) => v.processo_id);
+    return { ...c, processos, naProgramacao: entraNaProgramacao(processos, proc.processos) };
+  });
   const veiculos = veics.map(toVeiculo);
   const colMap = porId(colaboradores);
   const veiMap = porId(veiculos);
@@ -1841,23 +1891,78 @@ export const operacaoRepository = {
     return RESULTADO_EXCLUSAO[String(data)] ?? "Pronto.";
   },
 
+  /** Returns the colaborador's id (the new one when creating). */
   async salvarColaborador(
     dados: { nome: string; empresa: string; ativo: boolean },
     id?: string,
-  ): Promise<void> {
+  ): Promise<string> {
     const linha = {
       nome: dados.nome.trim(),
       empresa: dados.empresa.trim() || null,
       ativo: dados.ativo,
     };
     if (!linha.nome) throw new Error("Informe o nome do colaborador.");
-    const { error } = id
-      ? await db.from("producao_colaboradores").update(linha).eq("id", id)
-      : await db.from("producao_colaboradores").insert(linha);
+    const { data, error } = id
+      ? await db.from("producao_colaboradores").update(linha).eq("id", id).select("id").single()
+      : await db.from("producao_colaboradores").insert(linha).select("id").single();
     if (error) {
       if (error.code === "23505") throw new Error("Já existe um colaborador com este nome.");
       throw dbError(error);
     }
+    return txt((data as Row | null)?.["id"]) || id || "";
+  },
+
+  /** The processos of a person, all at once (0073). */
+  async salvarProcessosColaborador(id: string, processos: string[]): Promise<void> {
+    const { error } = await db.rpc("salvar_processos_colaborador", {
+      p_colaborador: id,
+      p_processos: processos,
+    });
+    if (error) throw dbError(error);
+  },
+
+  processos: async () => (await carregarProcessos()).processos,
+
+  async adicionarProcesso(nome: string, programacao: boolean): Promise<void> {
+    const limpo = nome.trim().replace(/\s+/g, " ");
+    if (!limpo) throw new Error("Escreva o nome do processo.");
+    const { data: ultimo } = await db
+      .from("producao_processos")
+      .select("posicao")
+      .order("posicao", { ascending: false })
+      .limit(1);
+    const posicao = (((ultimo ?? []) as { posicao: number }[])[0]?.posicao ?? 0) + 1;
+    const { error } = await db
+      .from("producao_processos")
+      .insert({ nome: limpo, programacao, posicao });
+    if (error) {
+      if (error.code === "23505") throw new Error("Já existe um processo com esse nome.");
+      throw dbError(error);
+    }
+  },
+
+  async alterarProcesso(
+    id: string,
+    dados: { nome?: string; programacao?: boolean },
+  ): Promise<void> {
+    const linha: Record<string, unknown> = {};
+    if (dados.nome !== undefined) {
+      const limpo = dados.nome.trim().replace(/\s+/g, " ");
+      if (!limpo) throw new Error("Escreva o nome do processo.");
+      linha["nome"] = limpo;
+    }
+    if (dados.programacao !== undefined) linha["programacao"] = dados.programacao;
+    const { error } = await db.from("producao_processos").update(linha).eq("id", id);
+    if (error) {
+      if (error.code === "23505") throw new Error("Já existe um processo com esse nome.");
+      throw dbError(error);
+    }
+  },
+
+  /** Removing a processo also takes it off the people who had it. */
+  async excluirProcesso(id: string): Promise<void> {
+    const { error } = await db.from("producao_processos").delete().eq("id", id);
+    if (error) throw dbError(error);
   },
 
   async excluirColaborador(id: string): Promise<string> {

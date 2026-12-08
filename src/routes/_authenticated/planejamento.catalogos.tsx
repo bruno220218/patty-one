@@ -1,6 +1,17 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Loader2, Package, Pencil, Plus, Trash2, UsersRound, Wrench } from "lucide-react";
+import {
+  Check,
+  Loader2,
+  Package,
+  Pencil,
+  Plus,
+  Trash2,
+  UsersRound,
+  Workflow,
+  Wrench,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,16 +30,24 @@ import { EmptyState } from "@/components/app/empty-state";
 import { CardGridSkeleton } from "@/components/app/card-grid-skeleton";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { OpcoesListCard } from "@/components/app/opcoes-list-card";
-import { useCurrentUser, useDataAction, useRecursosOperacao, useSetores } from "@/hooks/use-data";
+import {
+  useCurrentUser,
+  useDataAction,
+  useProcessos,
+  useRecursosOperacao,
+  useSetores,
+} from "@/hooks/use-data";
 import {
   abreviarNome,
   canGerirOperacao,
   operacaoRepository,
   setoresRepository,
   type Colaborador,
+  type ProcessoColaborador,
   type Produto,
   type ServicoCatalogo,
 } from "@/lib/data";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/planejamento/catalogos")({
   head: () => ({
@@ -48,7 +67,9 @@ type Editor =
 function CatalogosPage() {
   const { data, isPending, error } = useRecursosOperacao();
   const { data: me } = useCurrentUser();
+  const { data: processos = [] } = useProcessos();
   const podeGerir = canGerirOperacao(me);
+  const nomeProcesso = (id: string) => processos.find((p) => p.id === id)?.nome ?? "";
   const [busca, setBusca] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
   const termo = busca.trim().toLocaleLowerCase("pt-BR");
@@ -128,7 +149,16 @@ function CatalogosPage() {
                 id: c.id,
                 nome: abreviarNome(c.nome),
                 titulo: c.nome,
-                detalhe: c.empresa,
+                detalhe: [
+                  processos.length
+                    ? (c.processos ?? []).map(nomeProcesso).filter(Boolean).join(", ") ||
+                      "Sem processo"
+                    : "",
+                  c.naProgramacao === false ? "fora da programação" : "",
+                  c.empresa,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
                 ativo: c.ativo,
                 editar: () => setEditor({ tipo: "colaborador", item: c }),
               }))}
@@ -165,6 +195,7 @@ function CatalogosPage() {
               podeGerir={podeGerir}
             />
           </div>
+          <ProcessosCard processos={processos} podeGerir={podeGerir} />
           <SetoresCard podeGerir={podeGerir} />
         </div>
       )}
@@ -173,6 +204,7 @@ function CatalogosPage() {
           key={`${editor.tipo}-${editor.item?.id ?? "novo"}`}
           editor={editor}
           produtos={data.produtos}
+          processos={processos}
           onClose={() => setEditor(null)}
         />
       )}
@@ -252,10 +284,12 @@ const ROTULO = { produto: "produto", servico: "serviço", colaborador: "colabora
 function ItemDialog({
   editor,
   produtos,
+  processos,
   onClose,
 }: {
   editor: Editor;
   produtos: Produto[];
+  processos: ProcessoColaborador[];
   onClose: () => void;
 }) {
   const run = useDataAction();
@@ -269,6 +303,9 @@ function ItemDialog({
         : "",
   );
   const [ativo, setAtivo] = useState(item?.ativo ?? true);
+  const [meusProcessos, setMeusProcessos] = useState<string[]>(
+    editor.tipo === "colaborador" ? (editor.item?.processos ?? []) : [],
+  );
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const rotulo = ROTULO[editor.tipo];
@@ -285,7 +322,13 @@ function ItemDialog({
           ? operacaoRepository.salvarProduto({ nome, ativo }, item?.id)
           : editor.tipo === "servico"
             ? operacaoRepository.salvarServico({ nome, produto: extra, ativo }, item?.id)
-            : operacaoRepository.salvarColaborador({ nome, empresa: extra, ativo }, item?.id)
+            : operacaoRepository
+                .salvarColaborador({ nome, empresa: extra, ativo }, item?.id)
+                .then((id) =>
+                  processos.length
+                    ? operacaoRepository.salvarProcessosColaborador(id, meusProcessos)
+                    : undefined,
+                )
         ).then(() => true),
       item ? "Atualizado." : "Cadastrado.",
     );
@@ -353,6 +396,44 @@ function ItemDialog({
               )}
             </div>
           )}
+          {editor.tipo === "colaborador" && processos.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Processos (pode marcar mais de um)</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {processos.map((p) => {
+                  const marcado = meusProcessos.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={marcado}
+                      onClick={() =>
+                        setMeusProcessos((l) =>
+                          marcado ? l.filter((x) => x !== p.id) : [...l, p.id],
+                        )
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition",
+                        marcado
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {marcado && <Check className="size-3.5" />}
+                      {p.nome}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {meusProcessos.length === 0
+                  ? "Sem processo marcado: aparece na programação até você marcar."
+                  : meusProcessos.some((id) => processos.find((p) => p.id === id)?.programacao)
+                    ? "Aparece na Programação de serviços."
+                    : "Não aparece na Programação de serviços (nenhum processo marcado entra nela)."}
+              </p>
+            </fieldset>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -393,6 +474,164 @@ function ItemDialog({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Processos of the company (0073): each colaborador is marked in one or more; only people in a
+ * processo that "entra na programação" show up for the Programação de serviços.
+ */
+function ProcessosCard({
+  processos,
+  podeGerir,
+}: {
+  processos: ProcessoColaborador[];
+  podeGerir: boolean;
+}) {
+  const run = useDataAction();
+  const [novo, setNovo] = useState("");
+  const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
+  const [removendo, setRemovendo] = useState<ProcessoColaborador | null>(null);
+  if (!processos.length) return null;
+  return (
+    <section className="max-w-xl overflow-hidden rounded-2xl border bg-card shadow-sm">
+      <div className="border-b p-4">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Workflow className="size-4 text-primary" />
+          Processos dos colaboradores
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Marque quais processos entram na Programação de serviços. Só quem é de um processo marcado
+          aparece como livre e para escolher na programação.
+        </p>
+      </div>
+      <ul className="divide-y">
+        {processos.map((p) => (
+          <li key={p.id} className="flex items-center gap-2 px-4 py-2.5">
+            {editando?.id === p.id ? (
+              <>
+                <Input
+                  aria-label="Nome do processo"
+                  autoFocus
+                  value={editando.nome}
+                  onChange={(e) => setEditando({ id: p.id, nome: e.target.value })}
+                  className="h-9 min-w-0 flex-1"
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Salvar nome"
+                  onClick={async () => {
+                    const ok = await run(
+                      () =>
+                        operacaoRepository
+                          .alterarProcesso(p.id, { nome: editando.nome })
+                          .then(() => true),
+                      "Processo renomeado.",
+                    );
+                    if (ok) setEditando(null);
+                  }}
+                >
+                  <Check />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Cancelar"
+                  onClick={() => setEditando(null)}
+                >
+                  <X />
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium break-words">{p.nome}</p>
+                  <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={p.programacao}
+                      disabled={!podeGerir}
+                      onChange={(e) =>
+                        void run(
+                          () =>
+                            operacaoRepository
+                              .alterarProcesso(p.id, { programacao: e.target.checked })
+                              .then(() => true),
+                          e.target.checked
+                            ? `${p.nome} entra na programação.`
+                            : `${p.nome} saiu da programação.`,
+                        )
+                      }
+                    />
+                    Entra na programação
+                  </label>
+                </div>
+                {podeGerir && (
+                  <>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Renomear ${p.nome}`}
+                      onClick={() => setEditando({ id: p.id, nome: p.nome })}
+                    >
+                      <Pencil />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Excluir ${p.nome}`}
+                      onClick={() => setRemovendo(p)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {podeGerir && (
+        <form
+          className="flex gap-2 border-t p-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const ok = await run(
+              () => operacaoRepository.adicionarProcesso(novo, true).then(() => true),
+              `Processo "${novo.trim()}" criado.`,
+            );
+            if (ok) setNovo("");
+          }}
+        >
+          <Input
+            aria-label="Novo processo"
+            placeholder="Novo processo"
+            value={novo}
+            onChange={(e) => setNovo(e.target.value)}
+            className="h-9"
+          />
+          <Button type="submit" variant="outline" className="h-9" disabled={!novo.trim()}>
+            <Plus />
+            Incluir
+          </Button>
+        </form>
+      )}
+      <ConfirmDialog
+        open={removendo !== null}
+        onOpenChange={(open) => !open && setRemovendo(null)}
+        title={`Excluir o processo "${removendo?.nome ?? ""}"?`}
+        description="Ele sai também do cadastro das pessoas que estavam nele."
+        confirmLabel="Excluir"
+        onConfirm={async () => {
+          const alvo = removendo;
+          setRemovendo(null);
+          if (alvo)
+            await run(() => operacaoRepository.excluirProcesso(alvo.id), "Processo excluído.");
+        }}
+      />
+    </section>
   );
 }
 

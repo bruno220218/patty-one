@@ -165,9 +165,14 @@ export function ServicoDialog({
   const opColabs = useMemo<Opcao[]>(
     () =>
       colaboradores
-        .filter((c) => c.ativo)
+        // Only people of a processo that entra na programação (plus whoever is already chosen).
+        .filter(
+          (c) =>
+            c.ativo &&
+            (c.naProgramacao !== false || c.id === l.liderId || l.ajudantes.includes(c.id)),
+        )
         .map((c) => ({ id: c.id, rotulo: c.nome, detalhe: c.empresa || undefined })),
-    [colaboradores],
+    [colaboradores, l.liderId, l.ajudantes],
   );
   const opVeiculos = useMemo<Opcao[]>(
     () =>
@@ -283,7 +288,9 @@ export function ServicoDialog({
     }
     return m;
   }, [dados.itens, l.id, colaboradores, datas]);
-  const livres = colaboradores.filter((c) => c.ativo && !emServico.has(c.id));
+  const livres = colaboradores.filter(
+    (c) => c.ativo && c.naProgramacao !== false && !emServico.has(c.id),
+  );
   const opPessoas: Opcao[] = opColabs.map((o) => ({
     ...o,
     detalhe: [emServico.has(o.id) ? `em ${emServico.get(o.id)!.join(", ")}` : "livre", o.detalhe]

@@ -493,13 +493,12 @@ export type PessoalDoDia<C> = { escalados: PessoaEscalada<C>[]; disponiveis: C[]
 
 /**
  * Who is already on a service on `data` (líder or ajudante) and who is still free.
- * "Não realizado" services don't hold anyone: the system copies them to a new day.
+ * "Não realizado" services don't hold anyone: the system copies them to a new day. People outside
+ * the programação's processos (`naProgramacao` false) are never listed as free.
  */
-export function pessoalDoDia<C extends { id: string; nome: string; ativo: boolean }>(
-  servicos: ServicoComPessoas[],
-  colaboradores: C[],
-  data: string,
-): PessoalDoDia<C> {
+export function pessoalDoDia<
+  C extends { id: string; nome: string; ativo: boolean; naProgramacao?: boolean },
+>(servicos: ServicoComPessoas[], colaboradores: C[], data: string): PessoalDoDia<C> {
   const onde = new Map<string, string[]>();
   for (const s of servicos) {
     if (s.data !== data || s.status === "Não realizado") continue;
@@ -518,7 +517,8 @@ export function pessoalDoDia<C extends { id: string; nome: string; ativo: boolea
     escalados: ativos
       .filter((c) => onde.has(c.id))
       .map((c) => ({ colaborador: c, onde: onde.get(c.id)! })),
-    disponiveis: ativos.filter((c) => !onde.has(c.id)),
+    // Free = active, not on a service and in a processo that entra na programação.
+    disponiveis: ativos.filter((c) => !onde.has(c.id) && c.naProgramacao !== false),
   };
 }
 
@@ -533,4 +533,18 @@ export function nomesCurtos(nomes: string[], todos: string[] = nomes): string[] 
     const repetido = todos.filter((o) => partes(o)[0] === p && o.trim() !== n.trim()).length > 0;
     return repetido && resto ? `${p} ${resto[0]}.` : p;
   });
+}
+
+// ---------- Processos dos colaboradores ----------
+
+/**
+ * Whether a person shows up for the Programação de serviços: no processo marked yet (so nobody
+ * vanishes before the cadastro is done) or at least one processo that "entra na programação".
+ */
+export function entraNaProgramacao(
+  processosDoColaborador: string[],
+  processos: { id: string; programacao: boolean }[],
+): boolean {
+  if (processosDoColaborador.length === 0) return true;
+  return processosDoColaborador.some((id) => processos.find((p) => p.id === id)?.programacao);
 }

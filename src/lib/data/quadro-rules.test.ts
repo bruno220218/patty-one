@@ -2,6 +2,7 @@ import { linkDoMapa, mensagemDoLink } from "./link-equipe";
 import { describe, expect, it } from "vitest";
 import {
   avisosDaProgramacao,
+  entraNaProgramacao,
   nomesCurtos,
   pessoalDoDia,
   equipesDoTipo,
@@ -431,5 +432,28 @@ describe("nomesCurtos with the whole staff", () => {
     expect(
       nomesCurtos(["João Pereira", "Rafael"], ["João Silva", "João Pereira", "Rafael"]),
     ).toEqual(["João P.", "Rafael"]);
+  });
+});
+
+describe("entraNaProgramacao", () => {
+  const processos = [
+    { id: "ext", programacao: true },
+    { id: "fin", programacao: false },
+  ];
+  it("keeps people without a processo and those in one that entra na programação", () => {
+    expect(entraNaProgramacao([], processos)).toBe(true);
+    expect(entraNaProgramacao(["fin", "ext"], processos)).toBe(true);
+    expect(entraNaProgramacao(["fin"], processos)).toBe(false);
+  });
+  it("leaves people out of the free list when they aren't in the programação", () => {
+    const r = pessoalDoDia(
+      [],
+      [
+        { id: "a", nome: "Ana", ativo: true, naProgramacao: false },
+        { id: "b", nome: "Bia", ativo: true },
+      ],
+      "2026-12-08",
+    );
+    expect(r.disponiveis.map((c) => c.id)).toEqual(["b"]);
   });
 });

@@ -234,7 +234,11 @@ function EquipeDialog({
   }));
   const set = (p: Partial<typeof f>) => setF((a) => ({ ...a, ...p }));
   const colaboradores = recursos.colaboradores.filter(
-    (c) => c.ativo && c.nome.toLowerCase().includes(busca.trim().toLowerCase()),
+    (c) =>
+      c.ativo &&
+      // Only people of a processo that entra na programação (plus the team's current members).
+      (c.naProgramacao !== false || f.colaboradores.includes(c.id)) &&
+      c.nome.toLowerCase().includes(busca.trim().toLowerCase()),
   );
   const veiculos = recursos.veiculos.filter((v) => v.ativo);
 

@@ -1558,7 +1558,12 @@ function ProgramarDialog({
   const [domingo, setDomingo] = useState(false);
   const equipes = equipesAtivas;
   const avulsa = equipeId === AVULSA;
-  const colaboradores = dados.recursos.colaboradores.filter((c) => c.ativo);
+  // Only people of a processo that entra na programação (plus whoever is already chosen).
+  const colaboradores = dados.recursos.colaboradores.filter(
+    (c) =>
+      c.ativo &&
+      (c.naProgramacao !== false || c.id === pessoas.lider || pessoas.ajudantes.includes(c.id)),
+  );
   const veiculos = dados.recursos.veiculos.filter((v) => v.ativo);
   const nomeColab = (id: string) => colaboradores.find((c) => c.id === id)?.nome ?? "";
   const item = itens.find((i) => i.chave === chave);
@@ -1569,7 +1574,7 @@ function ProgramarDialog({
   const emServico = (() => {
     const m = new Map<string, string[]>();
     for (const d of chaveDatas.split(",").slice(0, 31)) {
-      for (const e of pessoalDoDia(dados.itens, colaboradores, d).escalados) {
+      for (const e of pessoalDoDia(dados.itens, dados.recursos.colaboradores, d).escalados) {
         const lista = m.get(e.colaborador.id) ?? [];
         for (const o of e.onde) {
           const rotulo = chaveDatas.includes(",") ? `${o} (${dataCurtaBR(d).slice(0, 5)})` : o;
@@ -1580,7 +1585,7 @@ function ProgramarDialog({
     }
     return m;
   })();
-  const livres = colaboradores.filter((c) => !emServico.has(c.id));
+  const livres = colaboradores.filter((c) => !emServico.has(c.id) && c.naProgramacao !== false);
   const tagOcupado = (id: string) =>
     emServico.has(id) ? ` — em ${emServico.get(id)!.join(", ")}` : "";
   const selecionadosOcupados = [pessoas.lider, ...pessoas.ajudantes].filter(
