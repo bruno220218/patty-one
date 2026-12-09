@@ -43,6 +43,8 @@ export function montarQuadro<S extends ServicoQuadro>(
   equipes: readonly EquipeQuadro[],
   dias: readonly string[],
   setor: string,
+  /** Always include the "Sem equipe" row (an empty one is still a place to drop/add). */
+  comSemEquipe = false,
 ): LinhaQuadro<S>[] {
   const naSemana = servicos.filter((s) => dias.includes(s.data) && (!setor || s.setor === setor));
   const linhas = new Map<string, LinhaQuadro<S>>();
@@ -56,6 +58,7 @@ export function montarQuadro<S extends ServicoQuadro>(
   for (const e of equipes) {
     if (e.ativo && (!setor || e.setor === setor)) linhas.set(e.id, vazia(e.id, e.nome, e.setor));
   }
+  if (comSemEquipe) linhas.set("", vazia("", "Sem equipe", ""));
   for (const s of naSemana) {
     const chave = s.equipeId ?? "";
     if (!linhas.has(chave)) {

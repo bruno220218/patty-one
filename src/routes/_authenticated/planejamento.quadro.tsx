@@ -238,8 +238,10 @@ function QuadroPage() {
   }, [dados, itens, hoje, search.q, search.prazo, search.situacao, search.tipo]);
   const linhas = useMemo(
     () =>
-      visiveis ? montarQuadro(visiveis.dados.itens, visiveis.equipes, dias, search.setor) : [],
-    [visiveis, dias, search.setor],
+      visiveis
+        ? montarQuadro(visiveis.dados.itens, visiveis.equipes, dias, search.setor, podeGerir)
+        : [],
+    [visiveis, dias, search.setor, podeGerir],
   );
   const servicoAberto =
     aberto &&
@@ -289,20 +291,32 @@ function QuadroPage() {
       const s = dados.itens.find((x) => x.id === dado.id);
       if (!s) return;
       const trocaEquipe = Boolean(equipeAlvo && equipeAlvo.id !== s.equipeId);
-      if (s.data === alvo.data && !trocaEquipe) return;
-      const base = { ...linhaDoServico(s), data: alvo.data };
+      // Dropped on the "Sem equipe" row: leaves the team, keeps the people and vehicle.
+      const tiraEquipe = alvo.equipeId === "" && Boolean(s.equipeId);
+      if (s.data === alvo.data && !trocaEquipe && !tiraEquipe) return;
+      const base = {
+        ...linhaDoServico(s),
+        data: alvo.data,
+        ...(tiraEquipe ? { equipeId: "" } : {}),
+      };
       const linha = trocaEquipe && equipeAlvo ? linhaComEquipe(base, equipeAlvo) : base;
       void salvar(
         linha,
         s.posicao,
-        `Movido para ${dataCurtaBR(alvo.data)}${trocaEquipe ? ` (${equipeAlvo?.nome})` : ""}.`,
+        `Movido para ${dataCurtaBR(alvo.data)}${trocaEquipe ? ` (${equipeAlvo?.nome})` : tiraEquipe ? " (Sem equipe)" : ""}.`,
       );
       return;
     }
     const item = itens.find((i) => i.chave === dado.chave);
     if (!item) return;
     if (equipeAlvo) void programarDireto(item, alvo.data, equipeAlvo);
-    else setProgramar({ chave: item.chave, data: alvo.data, equipeId: ultimaEquipe });
+    else
+      setProgramar({
+        chave: item.chave,
+        data: alvo.data,
+        // "Sem equipe" row: pick the people one by one.
+        equipeId: alvo.equipeId === "" ? AVULSA : ultimaEquipe,
+      });
   }
 
   return (
@@ -558,12 +572,16 @@ function QuadroPage() {
                                       onAbrir={() => setAberto(s)}
                                     />
                                   ))}
-                                  {podeGerir && l.equipeId && d >= hoje && (
+                                  {podeGerir && d >= hoje && (
                                     <button
                                       type="button"
                                       aria-label={`Programar para ${l.titulo} em ${rotuloDiaQuadro(d)}`}
                                       onClick={() =>
-                                        setProgramar({ chave: "", data: d, equipeId: l.equipeId })
+                                        setProgramar({
+                                          chave: "",
+                                          data: d,
+                                          equipeId: l.equipeId || AVULSA,
+                                        })
                                       }
                                       className="flex h-7 w-full items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
                                     >
@@ -1547,7 +1565,7 @@ function ProgramarDialog({
   };
   const [equipeId, setEquipeId] = useState(inicial.equipeId);
   const [pessoas, setPessoas] = useState(() => daEquipe(inicial.equipeId));
-  const [alterarPessoas, setAlterarPessoas] = useState(false);
+  const [alterarPessoas, setAlterarPessoas] = useState(inicial.equipeId === AVULSA);
   const { data: setoresDb } = useSetores();
   const setores = nomesDosSetores(setoresDb);
   const [horaInicio, setHoraInicio] = useState("");

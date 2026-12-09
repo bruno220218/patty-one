@@ -92,6 +92,11 @@ describe("quadro da semana", () => {
   it("every sector when none is chosen", () => {
     const linhas = montarQuadro([], equipes, diasDoQuadro("2026-12-07"), "");
     expect(linhas.map((l) => l.titulo)).toEqual(["Corte", "Colagem 1", "Instalação"]);
+    expect(
+      montarQuadro([], equipes, diasDoQuadro("2026-12-07"), "", true)
+        .map((l) => l.titulo)
+        .slice(-1),
+    ).toEqual(["Sem equipe"]);
   });
 
   it("labels the order deadline", () => {
