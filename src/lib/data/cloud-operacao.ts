@@ -24,6 +24,7 @@ import {
   type OrdemSkill,
 } from "./skill-pcp";
 import {
+  descricaoDoServico,
   grupoDaLinha,
   ordensSemProgramacao,
   type Alocacao,
@@ -1782,7 +1783,11 @@ export const operacaoRepository = {
           return {
             id,
             grupo: grupoDaLinha({ id, equipeId: txtOuNull(s["equipe_id"]), liderId }),
-            descricao: `${txt(s["setor"])}: ${txt(s["servico"])}${s["cliente"] ? ` — ${txt(s["cliente"])}` : ""}`,
+            descricao: descricaoDoServico({
+              setor: txt(s["setor"]),
+              servico: txt(s["servico"]),
+              cliente: txt(s["cliente"]),
+            }),
             dataInicio: txt(s["data"]),
             dataFim: txt(s["data"]),
             horaInicio: txtOuNull(s["hora_inicio"]),

@@ -26,6 +26,7 @@ import {
   CADASTRO_FILTROS_VAZIOS,
   dataCurtaBR,
   datasDoPeriodo,
+  conflitosComAsMinhas,
   detectarConflitos,
   enderecoDoPonto,
   IMAGEM_ACCEPT,
@@ -369,15 +370,14 @@ export function ServicoDialog({
       const minhas = linhas.map(alocacaoDaLinha);
       const ids = new Set(minhas.map((a) => a.id));
       const mensagens = new Set<string>();
-      for (const c of detectarConflitos([...minhas, ...externas])) {
+      for (const c of conflitosComAsMinhas(detectarConflitos([...minhas, ...externas]), ids)) {
         const [a, b] = c.alocacoes;
-        if (ids.has(a) && ids.has(b)) continue; // the same service on its own days
         const outro = [...minhas, ...externas].find((x) => x.id === (ids.has(a) ? b : a));
         const quando = dataCurtaBR(outro?.dataInicio ?? l.data);
         mensagens.add(
           c.recurso === "colaborador"
-            ? `${abreviarNome(nomeColab(c.recursoId) || "Colaborador")} também está em ${outro?.descricao ?? "outro serviço"} (${quando}).`
-            : `O veículo ${rotuloVeic(c.recursoId)} também está em ${outro?.descricao ?? "outro serviço"} (${quando}).`,
+            ? `${abreviarNome(nomeColab(c.recursoId) || "Colaborador")} também está no serviço ${outro?.descricao ?? "não identificado"} (${quando}).`
+            : `O veículo ${rotuloVeic(c.recursoId)} também está no serviço ${outro?.descricao ?? "não identificado"} (${quando}).`,
         );
       }
       setOcupado(false);

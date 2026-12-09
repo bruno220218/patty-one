@@ -29,6 +29,8 @@ import {
 } from "./planejamento-rules";
 import {
   agruparResumo,
+  conflitosComAsMinhas,
+  descricaoDoServico,
   detectarConflitos,
   diasEmAberto,
   duplicarLinha,
@@ -607,5 +609,34 @@ describe("linhaDaLiberacao", () => {
         "2026-12-08",
       ),
     ).toMatchObject({ servico: "Liberação nº 7", cadastroId: "c", detalhamento: "Liberação nº 7" });
+  });
+});
+
+describe("conflitosComAsMinhas", () => {
+  const aloc = (id: string, colaboradores: string[]) => ({
+    id,
+    grupo: id,
+    descricao: id,
+    dataInicio: "2026-12-09",
+    dataFim: "2026-12-09",
+    horaInicio: null,
+    horaFim: null,
+    colaboradores,
+    veiculoId: null,
+  });
+  it("ignores two other services sharing someone and the same service on its days", () => {
+    const todas = [
+      aloc("meu1", ["a"]),
+      aloc("meu2", ["a"]),
+      aloc("x", ["a", "b"]),
+      aloc("y", ["b"]),
+    ];
+    const r = conflitosComAsMinhas(detectarConflitos(todas), new Set(["meu1", "meu2"]));
+    expect(r.map((c) => c.alocacoes.join("-"))).toEqual(["meu1-x", "meu2-x"]);
+  });
+  it("names the service with client and sector", () => {
+    expect(
+      descricaoDoServico({ setor: "Externa", servico: "Instalação", cliente: "Localiza" }),
+    ).toBe("Instalação — Localiza (Externa)");
   });
 });

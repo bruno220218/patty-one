@@ -5,6 +5,7 @@ import { useDataAction } from "@/hooks/use-data";
 import {
   abreviarNome,
   alocacaoDaLinha,
+  conflitosComAsMinhas,
   detectarConflitos,
   operacaoRepository,
   type LinhaProgramacao,
@@ -62,9 +63,7 @@ export function useSalvarServicoVerificado(recursos: Recursos) {
         linhas.flatMap((l) => (l.id ? [l.id] : [])),
       );
       // The same service on its own days is not a conflict.
-      const conflitos = detectarConflitos([...minhas, ...externas]).filter(
-        (c) => ids.has(c.alocacoes[0]) !== ids.has(c.alocacoes[1]),
-      );
+      const conflitos = conflitosComAsMinhas(detectarConflitos([...minhas, ...externas]), ids);
       mensagens = [
         ...new Set(
           conflitos.map((c) => {
@@ -73,9 +72,9 @@ export function useSalvarServicoVerificado(recursos: Recursos) {
               const nome = abreviarNome(
                 recursos.colaboradores.find((x) => x.id === c.recursoId)?.nome ?? "Colaborador",
               );
-              return `${nome} já está programado em outro serviço neste dia (${outro?.descricao ?? "serviço não identificado"}). Confirmar que estará nos dois serviços?`;
+              return `${nome} já está programado em outro serviço neste dia: ${outro?.descricao ?? "serviço não identificado"}. Confirmar que estará nos dois serviços?`;
             }
-            return `O veículo selecionado também está em ${outro?.descricao ?? "outro serviço"} neste dia. Confirmar o compartilhamento?`;
+            return `O veículo selecionado também está no serviço ${outro?.descricao ?? "não identificado"} neste dia. Confirmar o compartilhamento?`;
           }),
         ),
       ];

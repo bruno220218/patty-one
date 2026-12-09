@@ -301,6 +301,19 @@ export function detectarConflitos(alocacoes: Alocacao[]): Conflito[] {
   return conflitos;
 }
 
+/**
+ * Conflicts of the services being saved (`minhas`) with other services: one side mine, the
+ * other not. Two other services sharing someone, or the same service on its own days, don't count.
+ */
+export function conflitosComAsMinhas(conflitos: Conflito[], minhas: Set<string>): Conflito[] {
+  return conflitos.filter((c) => minhas.has(c.alocacoes[0]) !== minhas.has(c.alocacoes[1]));
+}
+
+/** "Serviço — Cliente (Setor)": how a service is named in the shared-resource warning. */
+export function descricaoDoServico(s: { setor: string; servico: string; cliente: string }): string {
+  return `${s.servico || "serviço sem nome"}${s.cliente ? ` — ${s.cliente}` : ""} (${s.setor || "sem setor"})`;
+}
+
 /** Only allocations not yet confirmed show the amber warning. */
 export function idsComAlertaPendente(conflitos: Conflito[], alocacoes: Alocacao[]): Set<string> {
   const confirmadas = new Map(alocacoes.map((a) => [a.id, Boolean(a.confirmado)]));
@@ -317,7 +330,7 @@ export function alocacaoDaLinha(l: LinhaProgramacao): Alocacao {
   return {
     id: l.chave,
     grupo: grupoDaLinha(l),
-    descricao: `${l.setor || "Sem setor"}: ${l.servico || "serviço sem nome"}${l.cliente ? ` — ${l.cliente}` : ""}`,
+    descricao: descricaoDoServico(l),
     dataInicio: l.data,
     dataFim: l.data,
     horaInicio: l.horaInicio || null,
